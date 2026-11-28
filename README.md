@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/txchen/govault" alt="MIT License"></a>
 </p>
 
-<p align="center">Built with <a href="https://nsgo.dev">NSGo</a>.</p>
+<p align="center">Built with <a href="https://nsgo.dev">NSGo v0.4.0</a>.</p>
 
 <p align="center">
   <picture>
@@ -42,7 +42,7 @@ Or download `govault-<version>-macos-arm64.dmg` (Apple silicon) or `govault-<ver
 ### Linux (x86_64 and arm64)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.6.1/scripts/install-linux.sh | sh
+curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.7.0/scripts/install-linux.sh | sh
 ```
 
 The script detects your distribution and installs:
@@ -60,7 +60,7 @@ Before anything is installed, the script verifies the signature on the release's
 | `--system` | Install the AppImage for all users under `/usr/local` |
 | `--uninstall` | Remove GoVault (your vault cache and settings are kept) |
 
-For example: `curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.6.1/scripts/install-linux.sh | sh -s -- --appimage`
+For example: `curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.7.0/scripts/install-linux.sh | sh -s -- --appimage`
 
 GoVault needs GTK 4 on Linux; the AppImage also needs FUSE 2.
 
@@ -112,7 +112,7 @@ gv lock
 | macOS app | **Settings → Command Line → Install** links `/usr/local/bin/gv` to the app (asks for an administrator password once) and updates with the app. It is offered for the signed GoVault in `/Applications` | **Settings → Command Line → Uninstall** |
 | Homebrew | Automatic with the cask | `brew uninstall --cask govault` |
 
-It supports `login` (master password with authenticator, email or YubiKey two-step login, or a personal API key), `unlock`, `lock`, `logout`, `status`, `sync`, `config server`, `list`, `get` (items, fields, TOTP codes, attachments, folders, collections, organizations, fingerprints), `create`, `edit`, `delete`, `restore` and `archive` (items, folders, attachments, item collections), `import` and `export` (Bitwarden JSON and CSV, encrypted with the account key or a password, and ZIP with attachments), `generate`, `encode` and `completion`. It does not yet move items to organizations, administer organizations, or use Send. `gv` keeps its own sign-in, separate from the app's, under `GoVault CLI` in your configuration directory (or `$BITWARDENCLI_APPDATA_DIR`), and keeps its credentials in the system keychain when there is one. See [docs/cli-design.md](docs/cli-design.md) for details and the few differences from `bw`.
+It supports `login` (master password with authenticator, email or YubiKey two-step login, a personal API key, or browser-based SSO/OIDC), `unlock`, `lock`, `logout`, `status`, `sync`, `config server`, `list`, `get` (items, fields, TOTP codes, attachments, folders, collections, organizations, fingerprints), `create`, `edit`, `delete`, `restore` and `archive` (items, folders, attachments, item collections), `import` and `export` (Bitwarden JSON and CSV, encrypted with the account key or a password, and ZIP with attachments), `generate`, `encode` and `completion`. It does not yet move items to organizations, administer organizations, or use Send. `gv` keeps its own sign-in, separate from the app's, under `GoVault CLI` in your configuration directory (or `$BITWARDENCLI_APPDATA_DIR`), and keeps its credentials in the system keychain when there is one. See [docs/cli-design.md](docs/cli-design.md) for details and the few differences from `bw`.
 
 ## Why GoVault?
 
@@ -146,6 +146,7 @@ On a free bitwarden.com account, GoVault shows the verification codes of your lo
 
 - Sign in to bitwarden.com, bitwarden.eu or your self-hosted server, chosen on the sign-in screen.
 - Two-step login with an authenticator app, email or YubiKey (OTP), with "remember this device", and new-device verification by email.
+- Sign in through your browser with SSO/OIDC on Bitwarden or Vaultwarden 1.37.4+.
 - Windows Hello quick unlock on Windows 11 with a PIN, face, or fingerprint. Enter your master password after restarting GoVault; the quick-unlock key stays in process memory, not Credential Manager.
 - Touch ID unlock on macOS, using a hardware-protected keychain item when the build is entitled to it.
 - Locks after inactivity and, on macOS, when the Mac sleeps or the screen locks.
