@@ -662,6 +662,8 @@ commandLineToolPrompt: GoVault möchte den Befehl gv in /usr/local/bin ändern.
 commandLineToolChanged: Der Befehl gv wurde inzwischen geändert. Prüfe den Status und versuche es erneut.
 commandLineToolFailed: Befehl gv konnte nicht geändert werden
 biometricUnavailable: Touch ID auf diesem Mac nicht verfügbar – kopple eine Touch ID-Tastatur oder richte es in den Systemeinstellungen ein.
+windowsHelloDetail: Mit PIN, Gesicht oder Fingerabdruck entsperren, bis GoVault beendet wird. Nach jedem Neustart ist einmal das Master-Passwort erforderlich.
+windowsHelloUnavailable: Windows Hello ist nicht verfügbar. Prüfe die Windows-Anmeldeoptionen.
 biometricDetail: Speichert einen geschützten Schlüssel im System-Schlüsselbund zum schnellen Entsperren.
 biometricHardware: "Hardware-Schutz: macOS gibt den Schlüssel erst nach Touch ID frei."
 biometricAppGated: "App-Verifizierung: Der Schlüssel liegt im Anmelde-Schlüsselbund und GoVault fragt vor dem Lesen nach {method}."

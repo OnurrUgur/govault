@@ -63,6 +63,13 @@ type SecretStore interface {
 	Delete(account string) error
 }
 
+// SessionUserKeys keeps biometric keys in mutable process memory. SetUserKey
+// copies its input; the caller owns and wipes the result of CopyUserKey.
+type SessionUserKeys interface {
+	SetUserKey(accountID string, raw []byte)
+	CopyUserKey(accountID string) []byte
+}
+
 type FileStore struct {
 	dir string
 }

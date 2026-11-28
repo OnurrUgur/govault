@@ -10,12 +10,12 @@ import (
 
 func LockView(cx *core.Scope, m *AppModel) core.Node {
 	cx.Effect(func() {
-		if m.MainWinVisible.Get() && !m.LockAutoFired && m.CanUseBiometric() && m.Prefs.Get().BiometricEnabled && m.Prefs.Get().AutoPromptBiometric {
+		if m.MainWinVisible.Get() && !m.LockAutoFired && m.biometricUnlockReady() && m.Prefs.Get().AutoPromptBiometric {
 			m.LockAutoFired = true
 			m.UnlockWithBiometric(cx)
 		}
 	})
-	biometric := func() bool { return m.CanUseBiometric() && m.Prefs.Get().BiometricEnabled }
+	biometric := m.biometricUnlockReady
 
 	passwordInput := func(trailing ...core.Node) core.Node {
 		return passwordField(cx, base.Input{
@@ -58,6 +58,12 @@ func LockView(cx *core.Scope, m *AppModel) core.Node {
 					Class:       "text-[11.5px] text-gv-fg3",
 					ContentFunc: func() string { return m.Prefs.Get().ServerURL },
 				},
+			},
+		},
+		core.Show{
+			When: func() bool { return m.Hooks.SessionKeyAvailable != nil && m.Prefs.Get().BiometricEnabled },
+			Then: func(cx *core.Scope) core.Node {
+				return core.Text{Class: "text-center text-[12px] text-gv-fg2", Content: locales.WindowsHelloDetail(cx)}
 			},
 		},
 		core.Show{

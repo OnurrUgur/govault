@@ -662,6 +662,8 @@ commandLineToolPrompt: GoVault が /usr/local/bin の gv コマンドを変更�
 commandLineToolChanged: gv コマンドの状態が途中で変更されました。状態を確認してやり直してください。
 commandLineToolFailed: gv コマンドを変更できませんでした
 biometricUnavailable: この Mac では Touch ID を利用できません。Touch ID 対応キーボードをペアリングするか、「システム設定」で登録してください。
+windowsHelloDetail: GoVault を終了するまで、PIN、顔認証、指紋認証で解除できます。再起動後は最初にマスターパスワードを入力してください。
+windowsHelloUnavailable: Windows Hello を利用できません。Windows のサインイン オプションを確認してください。
 biometricDetail: すばやくロック解除できるよう、ラップされたキーをシステムキーチェーンに保存します。
 biometricHardware: ハードウェアレベルの保護：macOS は Touch ID 認証後にのみキーを解放します。
 biometricAppGated: "アプリレベルの認証：キーはログインキーチェーンに保存され、GoVault が読み取り前に {method} を要求します。"

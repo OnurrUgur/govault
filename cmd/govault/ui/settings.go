@@ -13,7 +13,7 @@ import (
 func SettingsView(cx *core.Scope, m *AppModel) core.Node {
 	m.RefreshBiometricAvailability()
 	m.RefreshBiometricProtection()
-	showBio := runtime.GOOS == "darwin" || m.CanUseBiometric()
+	showBio := runtime.GOOS == "windows" || runtime.GOOS == "darwin" || m.CanUseBiometric()
 	canBio := core.NewMemo(cx, m.CanUseBiometric)
 	bioOn := core.NewMemo(cx, func() bool { return m.Prefs.Get().BiometricEnabled })
 	showTray := core.NewMemo(cx, func() bool { return m.Prefs.Get().ShowTrayIcon })
@@ -416,21 +416,34 @@ func appearanceRow(cx *core.Scope, m *AppModel) core.Node {
 func biometricRows(cx *core.Scope, m *AppModel, available, enabled bool) []core.Node {
 	label := locales.UnlockWith(cx, m.BiometricLabel())
 	if !available {
-		label = locales.UnlockWith(cx, "Touch ID")
+		unavailable := locales.WindowsHelloUnavailable(cx)
+		if runtime.GOOS == "darwin" {
+			label = locales.UnlockWith(cx, "Touch ID")
+			unavailable = locales.BiometricUnavailable(cx)
+		}
 		return []core.Node{settingsRow(
 			label,
-			locales.BiometricUnavailable(cx),
+			unavailable,
 			ui.Switch{
 				TestID:   "settings-biometric-toggle",
 				Label:    label,
-				Disabled: func() bool { return true },
-				Checked:  func() bool { return false },
+				Disabled: func() bool { return runtime.GOOS != "windows" || !enabled },
+				Checked:  func() bool { return runtime.GOOS == "windows" && enabled },
+				OnChange: func(on bool) {
+					if !on {
+						m.ToggleBiometric(cx, false)
+					}
+				},
 			},
 		)}
 	}
+	detail := locales.BiometricDetail(cx)
+	if runtime.GOOS == "windows" {
+		detail = locales.WindowsHelloDetail(cx)
+	}
 	rows := []core.Node{settingsRow(
 		label,
-		locales.BiometricDetail(cx),
+		detail,
 		ui.Switch{
 			TestID:   "settings-biometric-toggle",
 			Label:    label,

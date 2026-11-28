@@ -1,6 +1,7 @@
 package state
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -48,6 +49,31 @@ func (s *memSecretStore) Delete(account string) error {
 	defer s.mu.Unlock()
 	delete(s.m, account)
 	return nil
+}
+
+type sessionKeyProbe struct {
+	store.SecretStore
+	input []byte
+	saved []byte
+}
+
+func (p *sessionKeyProbe) SetUserKey(_ string, raw []byte) { p.input = raw; p.saved = bytes.Clone(raw) }
+func (p *sessionKeyProbe) CopyUserKey(string) []byte       { return bytes.Clone(p.saved) }
+
+func TestEnableBiometricCopiesAndWipesSessionKey(t *testing.T) {
+	want := bytes.Repeat([]byte{0x17}, 64)
+	key, err := crypto.SymmetricKeyFromBytes(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := Service{accountID: "a", status: StatusUnlocked, userKey: key}
+	probe := new(sessionKeyProbe)
+	if err := svc.EnableBiometricUnlock(probe); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(probe.saved, want) || !bytes.Equal(probe.input, make([]byte, len(want))) {
+		t.Fatal("session key was not copied and its temporary buffer wiped")
+	}
 }
 
 type fakeRealtimeClient struct {

@@ -18,9 +18,13 @@ func MainWindowView(cx *core.Scope, m *AppModel) core.Node {
 		desktop.SetTitleBar(cx, desktop.TitleBarHidden, titleBarHeight)
 	}
 	m.windowScope = cx
+	window := cx.CurrentWindow()
 	cx.Cleanup(func() {
 		if m.windowScope == cx {
 			m.windowScope = nil
+		}
+		if prompt := m.pendingBiometric; prompt != nil && prompt.window == window {
+			prompt.cancel()
 		}
 	})
 	bindMainWindowShortcuts(cx, m)

@@ -146,6 +146,7 @@ On a free bitwarden.com account, GoVault shows the verification codes of your lo
 
 - Sign in to bitwarden.com, bitwarden.eu or your self-hosted server, chosen on the sign-in screen.
 - Two-step login with an authenticator app, email or YubiKey (OTP), with "remember this device", and new-device verification by email.
+- Windows Hello quick unlock on Windows 11 with a PIN, face, or fingerprint. Enter your master password after restarting GoVault; the quick-unlock key stays in process memory, not Credential Manager.
 - Touch ID unlock on macOS, using a hardware-protected keychain item when the build is entitled to it.
 - Locks after inactivity and, on macOS, when the Mac sleeps or the screen locks.
 - Master password reprompt for sensitive items: revealing, copying, editing and showing verification codes ask again.

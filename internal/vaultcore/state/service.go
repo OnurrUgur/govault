@@ -777,9 +777,14 @@ func (s *Service) EnableBiometricUnlock(secrets store.SecretStore) error {
 	}
 	accountID := s.accountID
 	raw := s.userKey.Bytes()
-	s.mu.RUnlock()
 	defer crypto.ZeroBytes(raw[:])
 
+	if session, ok := secrets.(store.SessionUserKeys); ok {
+		session.SetUserKey(accountID, raw[:])
+		s.mu.RUnlock()
+		return nil
+	}
+	s.mu.RUnlock()
 	return secrets.Set(userKeyPrefix+accountID, base64.StdEncoding.EncodeToString(raw[:]))
 }
 
