@@ -1085,13 +1085,22 @@ func (m *AppModel) abortSSOUI() {
 	}
 }
 
-func (m *AppModel) openBrowser(cx *core.Scope, rawURL string) {
+func (m *AppModel) openBrowser(cx *core.Scope, rawURL string, attemptID uint64) {
 	if m.Hooks.OpenURL != nil {
 		m.Hooks.OpenURL(rawURL)
 		return
 	}
 	if cx != nil {
-		cx.OpenURL(rawURL, nil)
+		cx.OpenURL(rawURL, func(opened bool) {
+			if !opened {
+				m.Scope.Post(func() {
+					if m.isSSOAttempt(attemptID) && m.SSOWaiting.Get() {
+						m.abortSSOUI()
+						m.LoginError.Set(locales.SsoBrowserFailed(m.Scope))
+					}
+				})
+			}
+		})
 	}
 }
 
@@ -1154,7 +1163,7 @@ func (m *AppModel) LoginWithSSO(cx *core.Scope) {
 	m.ssoMu.Unlock()
 
 	gen := m.LockGeneration()
-	m.openBrowser(cx, ssoURL)
+	m.openBrowser(cx, ssoURL, attemptID)
 
 	go func() {
 		res, err := cb.Wait(waitCtx)
@@ -1195,10 +1204,10 @@ func (m *AppModel) LoginWithSSO(cx *core.Scope) {
 // ReopenSSOBrowser opens the active SSO URL in the browser again.
 func (m *AppModel) ReopenSSOBrowser(cx *core.Scope) {
 	m.ssoMu.Lock()
-	u := m.ssoURL
+	u, attemptID := m.ssoURL, m.ssoAttemptID
 	m.ssoMu.Unlock()
 	if u != "" {
-		m.openBrowser(cx, u)
+		m.openBrowser(cx, u, attemptID)
 	}
 }
 

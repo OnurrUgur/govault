@@ -83,7 +83,7 @@ func ResolveEndpoints(base string) (Endpoints, error) {
 		return usCloud, nil
 	}
 	u, err := url.Parse(base)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(base, "#") {
 		return Endpoints{}, fmt.Errorf("api: invalid server URL %q", base)
 	}
 	if u.Scheme == "https" && u.Port() == "" && (u.Path == "" || u.Path == "/") {

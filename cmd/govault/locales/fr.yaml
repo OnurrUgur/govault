@@ -48,6 +48,7 @@ orSignInWith: ou
 ssoServerRequired: L’URL du serveur est requise pour la connexion SSO.
 ssoWaitingTitle: Terminez la connexion dans votre navigateur
 ssoWaitingDetail: Terminez l’authentification unique dans la fenêtre de navigateur ouverte, puis revenez dans GoVault.
+ssoBrowserFailed: Impossible d’ouvrir le navigateur. Définissez un navigateur par défaut et réessayez de vous connecter.
 ssoOpenBrowserAgain: Rouvrir le navigateur
 togglePasswordVisibility: Afficher ou masquer le mot de passe
 

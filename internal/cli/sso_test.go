@@ -138,6 +138,9 @@ func TestLoginSSOWithoutKeyringUnlocksToSealCredentials(t *testing.T) {
 	if session == "" {
 		t.Fatal("expected session key when keyring-free login --sso unlocked")
 	}
+	if n := g.srv.Count(func(r fakeserver.Request) bool { return strings.HasSuffix(r.Path, "/sync") }); n != 1 {
+		t.Fatalf("login downloaded the vault %d times", n)
+	}
 	// Expire access token and verify rotating refresh token renewal works.
 	g.srv.RejectNextToken()
 	g.mustRun("sync", "--session", session)

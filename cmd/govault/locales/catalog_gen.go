@@ -1834,6 +1834,7 @@ const (
 	textSsoServerRequired
 	textSsoWaitingTitle
 	textSsoWaitingDetail
+	textSsoBrowserFailed
 	textSsoOpenBrowserAgain
 	textTogglePasswordVisibility
 	textTwoFactorTitle
@@ -2422,6 +2423,7 @@ var keyOfText = [numTexts]string{
 	"ssoServerRequired",
 	"ssoWaitingTitle",
 	"ssoWaitingDetail",
+	"ssoBrowserFailed",
 	"ssoOpenBrowserAgain",
 	"togglePasswordVisibility",
 	"twoFactorTitle",
@@ -3008,6 +3010,7 @@ var textsEn = i18n.NewTexts(""+
 	"Server URL is required to sign in with SSO."+
 	"Complete sign-in in your browser"+
 	"Finish single sign-on in the browser window that opened, then return to GoVault."+
+	"Could not open the browser. Set a default browser and try signing in again."+
 	"Open browser again"+
 	"Toggle password visibility"+
 	"Two-step verification"+
@@ -3591,6 +3594,7 @@ var textsEn = i18n.NewTexts(""+
 		43,
 		32,
 		80,
+		75,
 		18,
 		26,
 		21,
@@ -4177,6 +4181,7 @@ var textsDe = i18n.NewTexts(""+
 	"Für die Anmeldung mit SSO ist eine Server-URL erforderlich."+
 	"Anmeldung im Browser abschließen"+
 	"Schließe das Single Sign-On im geöffneten Browserfenster ab und kehre dann zu GoVault zurück."+
+	"Der Browser konnte nicht geöffnet werden. Legen Sie einen Standardbrowser fest und melden Sie sich erneut an."+
 	"Browser erneut öffnen"+
 	"Passwort ein- oder ausblenden"+
 	"Bestätigung in zwei Schritten"+
@@ -4760,6 +4765,7 @@ var textsDe = i18n.NewTexts(""+
 		60,
 		33,
 		96,
+		110,
 		22,
 		29,
 		30,
@@ -5346,6 +5352,7 @@ var textsEs = i18n.NewTexts(""+
 	"Se requiere la URL del servidor para iniciar sesión con SSO."+
 	"Completa el inicio de sesión en tu navegador"+
 	"Completa el inicio de sesión único en la ventana del navegador que se abrió y vuelve a GoVault."+
+	"No se pudo abrir el navegador. Configura un navegador predeterminado e intenta iniciar sesión de nuevo."+
 	"Volver a abrir el navegador"+
 	"Mostrar u ocultar contraseña"+
 	"Verificación en dos pasos"+
@@ -5929,6 +5936,7 @@ var textsEs = i18n.NewTexts(""+
 		61,
 		45,
 		98,
+		104,
 		27,
 		29,
 		26,
@@ -6515,6 +6523,7 @@ var textsFr = i18n.NewTexts(""+
 	"L’URL du serveur est requise pour la connexion SSO."+
 	"Terminez la connexion dans votre navigateur"+
 	"Terminez l’authentification unique dans la fenêtre de navigateur ouverte, puis revenez dans GoVault."+
+	"Impossible d’ouvrir le navigateur. Définissez un navigateur par défaut et réessayez de vous connecter."+
 	"Rouvrir le navigateur"+
 	"Afficher ou masquer le mot de passe"+
 	"Vérification en deux étapes"+
@@ -7098,6 +7107,7 @@ var textsFr = i18n.NewTexts(""+
 		53,
 		43,
 		103,
+		107,
 		21,
 		35,
 		29,
@@ -7684,6 +7694,7 @@ var textsJa = i18n.NewTexts(""+
 	"SSO でサインインするにはサーバー URL が必要です。"+
 	"ブラウザーでサインインを完了してください"+
 	"開いたブラウザーウィンドウでシングルサインオンを完了してから、GoVault に戻ってください。"+
+	"ブラウザーを開けませんでした。既定のブラウザーを設定して、もう一度サインインしてください。"+
 	"ブラウザーをもう一度開く"+
 	"パスワードの表示を切り替え"+
 	"2段階認証"+
@@ -8267,6 +8278,7 @@ var textsJa = i18n.NewTexts(""+
 		69,
 		60,
 		128,
+		135,
 		36,
 		39,
 		13,
@@ -8853,6 +8865,7 @@ var textsKo = i18n.NewTexts(""+
 	"SSO로 로그인하려면 서버 URL이 필요합니다."+
 	"브라우저에서 로그인을 완료하세요"+
 	"열린 브라우저 창에서 싱글 사인온을 완료한 뒤 GoVault로 돌아오세요."+
+	"브라우저를 열 수 없습니다. 기본 브라우저를 설정한 후 다시 로그인하세요."+
 	"브라우저 다시 열기"+
 	"비밀번호 표시 전환"+
 	"2단계 인증"+
@@ -9436,6 +9449,7 @@ var textsKo = i18n.NewTexts(""+
 		56,
 		47,
 		91,
+		101,
 		26,
 		26,
 		14,
@@ -10022,6 +10036,7 @@ var textsPtBR = i18n.NewTexts(""+
 	"A URL do servidor é obrigatória para entrar com SSO."+
 	"Conclua o login no navegador"+
 	"Conclua o login único na janela do navegador aberta e retorne ao GoVault."+
+	"Não foi possível abrir o navegador. Defina um navegador padrão e tente entrar novamente."+
 	"Abrir navegador novamente"+
 	"Mostrar ou ocultar senha"+
 	"Verificação em duas etapas"+
@@ -10605,6 +10620,7 @@ var textsPtBR = i18n.NewTexts(""+
 		54,
 		28,
 		74,
+		91,
 		25,
 		24,
 		28,
@@ -11191,6 +11207,7 @@ var textsRu = i18n.NewTexts(""+
 	"Для входа через SSO укажите URL сервера."+
 	"Завершите вход в браузере"+
 	"Пройдите единый вход в открывшемся окне браузера, затем вернитесь в GoVault."+
+	"Не удалось открыть браузер. Назначьте браузер по умолчанию и попробуйте войти снова."+
 	"Открыть браузер снова"+
 	"Показать или скрыть пароль"+
 	"Двухэтапная проверка"+
@@ -11774,6 +11791,7 @@ var textsRu = i18n.NewTexts(""+
 		67,
 		47,
 		133,
+		155,
 		40,
 		49,
 		39,
@@ -12360,6 +12378,7 @@ var textsZhHans = i18n.NewTexts(""+
 	"使用 SSO 登录需要填写服务器 URL。"+
 	"请在浏览器中完成登录"+
 	"在已打开的浏览器窗口中完成单点登录，然后返回 GoVault。"+
+	"无法打开浏览器。请设置默认浏览器，然后重新登录。"+
 	"重新打开浏览器"+
 	"切换密码显示"+
 	"两步验证"+
@@ -12943,6 +12962,7 @@ var textsZhHans = i18n.NewTexts(""+
 		45,
 		30,
 		77,
+		72,
 		21,
 		18,
 		12,
@@ -13529,6 +13549,7 @@ var textsZhHant = i18n.NewTexts(""+
 	"使用 SSO 登入需要填寫伺服器 URL。"+
 	"請在瀏覽器中完成登入"+
 	"在已開啟的瀏覽器視窗中完成單一登入，然後返回 GoVault。"+
+	"無法開啟瀏覽器。請設定預設瀏覽器，然後重新登入。"+
 	"重新開啟瀏覽器"+
 	"切換密碼顯示"+
 	"兩步驟驗證"+
@@ -14112,6 +14133,7 @@ var textsZhHant = i18n.NewTexts(""+
 		45,
 		30,
 		77,
+		72,
 		21,
 		18,
 		15,
@@ -15412,6 +15434,13 @@ func SsoWaitingDetail(cx *core.Scope) string { return For(cx).SsoWaitingDetail()
 
 // SsoWaitingDetail is the package's SsoWaitingDetail in the language of msgs.
 func (msgs Messages) SsoWaitingDetail() string { return msgs.text(textSsoWaitingDetail) }
+
+// SsoBrowserFailed says "Could not open the browser. Set a default browser and try signing in again."
+// in the language the app shows under cx.
+func SsoBrowserFailed(cx *core.Scope) string { return For(cx).SsoBrowserFailed() }
+
+// SsoBrowserFailed is the package's SsoBrowserFailed in the language of msgs.
+func (msgs Messages) SsoBrowserFailed() string { return msgs.text(textSsoBrowserFailed) }
 
 // SsoOpenBrowserAgain says "Open browser again"
 // in the language the app shows under cx.

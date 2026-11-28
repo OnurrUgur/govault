@@ -449,6 +449,11 @@ func (s *Service) commitSSODurable(gen uint64, client *api.Client, accountID, se
 		return errors.Join(rErr, sErr)
 	}
 
+	if hadPrevSnap && prevSnap.ProtectedKey != snap.ProtectedKey && s.cfg.Secrets != nil {
+		if err := s.cfg.Secrets.Delete(userKeyPrefix + accountID); err != nil {
+			return StatusLoggedOut, err
+		}
+	}
 	if err := s.cfg.Store.SaveSnapshot(snap); err != nil {
 		return StatusLoggedOut, err
 	}
@@ -767,6 +772,8 @@ func (s *Service) unlock(ctx context.Context, userKey *crypto.SymmetricKey, gen 
 }
 
 func (s *Service) EnableBiometricUnlock(secrets store.SecretStore) error {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
 	if secrets == nil {
 		return ErrInvalidSecretStore
 	}
@@ -1626,19 +1633,19 @@ func (s *Service) loadCurrentSnapshot() (*store.Snapshot, error) {
 }
 
 func (s *Service) newAPIClient(serverURL string) (*api.Client, error) {
+	e, err := api.ResolveEndpoints(strings.TrimRight(strings.TrimSpace(serverURL), "/"))
+	if err != nil {
+		return nil, err
+	}
 	if s.cfg.NewClient != nil {
 		return s.cfg.NewClient(serverURL)
 	}
 	// Bitwarden's US and EU clouds serve the API and identity on hosts of
 	// their own, as gv resolves them; other servers under their base URL.
-	var apiURL, identityURL string
-	if e, err := api.ResolveEndpoints(strings.TrimRight(strings.TrimSpace(serverURL), "/")); err == nil {
-		apiURL, identityURL = e.API, e.Identity
-	}
 	return api.NewClient(api.ClientConfig{
 		ServerURL:   serverURL,
-		APIURL:      apiURL,
-		IdentityURL: identityURL,
+		APIURL:      e.API,
+		IdentityURL: e.Identity,
 		DeviceID:    s.cfg.DeviceID,
 		DeviceName:  s.cfg.DeviceName,
 		DeviceType:  s.cfg.DeviceType,

@@ -48,6 +48,7 @@ orSignInWith: o
 ssoServerRequired: Se requiere la URL del servidor para iniciar sesión con SSO.
 ssoWaitingTitle: Completa el inicio de sesión en tu navegador
 ssoWaitingDetail: Completa el inicio de sesión único en la ventana del navegador que se abrió y vuelve a GoVault.
+ssoBrowserFailed: No se pudo abrir el navegador. Configura un navegador predeterminado e intenta iniciar sesión de nuevo.
 ssoOpenBrowserAgain: Volver a abrir el navegador
 togglePasswordVisibility: Mostrar u ocultar contraseña
 

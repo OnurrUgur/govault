@@ -48,6 +48,7 @@ orSignInWith: или
 ssoServerRequired: Для входа через SSO укажите URL сервера.
 ssoWaitingTitle: Завершите вход в браузере
 ssoWaitingDetail: Пройдите единый вход в открывшемся окне браузера, затем вернитесь в GoVault.
+ssoBrowserFailed: Не удалось открыть браузер. Назначьте браузер по умолчанию и попробуйте войти снова.
 ssoOpenBrowserAgain: Открыть браузер снова
 togglePasswordVisibility: Показать или скрыть пароль
 

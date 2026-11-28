@@ -64,6 +64,27 @@ func deliverSSOCallback(redirectURI, code, stateParam string) {
 	}()
 }
 
+func TestDesktopSSOBrowserLaunchFailure(t *testing.T) {
+	for _, mode := range []string{"initial", "reopen"} {
+		t.Run(mode, func(t *testing.T) {
+			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				m := NewAppModel(cx, newMockVaultService(state.StatusLoggedOut), PlatformHooks{})
+				m.MainWinVisible.Set(true)
+				m.LoginServer.Set("https://vault.example.com")
+				return MainWindowView(cx, m)
+			}, nsgotest.Size(1100, 900))
+			opens := 0
+			app.OpenURL = func(string) bool { opens++; return mode == "reopen" && opens == 1 }
+			app.Press("id:login-sso")
+			if mode == "reopen" {
+				app.WaitFor("id:sso-reopen", 2*time.Second)
+				app.Press("id:sso-reopen")
+			}
+			app.WaitFor("text:Could not open the browser. Set a default browser and try signing in again.", 2*time.Second)
+		})
+	}
+}
+
 func TestDesktopSSOLoginTransitionsToLockThenUnlock(t *testing.T) {
 	svc := newMockVaultService(state.StatusLoggedOut)
 	openedCh := make(chan string, 2)

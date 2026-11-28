@@ -87,6 +87,7 @@ orSignInWith:
 ssoServerRequired: Server URL is required to sign in with SSO.
 ssoWaitingTitle: Complete sign-in in your browser
 ssoWaitingDetail: Finish single sign-on in the browser window that opened, then return to GoVault.
+ssoBrowserFailed: Could not open the browser. Set a default browser and try signing in again.
 ssoOpenBrowserAgain: Open browser again
 togglePasswordVisibility:
   message: Toggle password visibility

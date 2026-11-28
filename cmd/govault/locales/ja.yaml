@@ -48,6 +48,7 @@ orSignInWith: または
 ssoServerRequired: SSO でサインインするにはサーバー URL が必要です。
 ssoWaitingTitle: ブラウザーでサインインを完了してください
 ssoWaitingDetail: 開いたブラウザーウィンドウでシングルサインオンを完了してから、GoVault に戻ってください。
+ssoBrowserFailed: ブラウザーを開けませんでした。既定のブラウザーを設定して、もう一度サインインしてください。
 ssoOpenBrowserAgain: ブラウザーをもう一度開く
 togglePasswordVisibility: パスワードの表示を切り替え
 

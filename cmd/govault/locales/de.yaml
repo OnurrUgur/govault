@@ -48,6 +48,7 @@ orSignInWith: oder
 ssoServerRequired: Für die Anmeldung mit SSO ist eine Server-URL erforderlich.
 ssoWaitingTitle: Anmeldung im Browser abschließen
 ssoWaitingDetail: Schließe das Single Sign-On im geöffneten Browserfenster ab und kehre dann zu GoVault zurück.
+ssoBrowserFailed: Der Browser konnte nicht geöffnet werden. Legen Sie einen Standardbrowser fest und melden Sie sich erneut an.
 ssoOpenBrowserAgain: Browser erneut öffnen
 togglePasswordVisibility: Passwort ein- oder ausblenden
 

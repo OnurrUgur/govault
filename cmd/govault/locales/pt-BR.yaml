@@ -48,6 +48,7 @@ orSignInWith: ou
 ssoServerRequired: A URL do servidor é obrigatória para entrar com SSO.
 ssoWaitingTitle: Conclua o login no navegador
 ssoWaitingDetail: Conclua o login único na janela do navegador aberta e retorne ao GoVault.
+ssoBrowserFailed: Não foi possível abrir o navegador. Defina um navegador padrão e tente entrar novamente.
 ssoOpenBrowserAgain: Abrir navegador novamente
 togglePasswordVisibility: Mostrar ou ocultar senha
 

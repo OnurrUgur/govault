@@ -250,51 +250,9 @@ func (l *SSOLogin) Commit(ctx context.Context, masterPassword []byte) (string, e
 	if err := l.checkUnchanged(); err != nil {
 		return "", err
 	}
-	kdf := l.tok.MasterPasswordKDF()
-	rawSalt := l.tok.MasterPasswordSalt()
-	var userKey *crypto.SymmetricKey
-	if len(masterPassword) > 0 {
-		protectedKey := l.tok.MasterPasswordProtectedKey()
-		deriveSalt := rawSalt
-		if protectedKey == "" || deriveSalt == "" || kdf.Iterations == 0 {
-			syncResp, _, err := l.client.Sync(ctx, l.tok.AccessToken)
-			if err != nil {
-				return "", err
-			}
-			if protectedKey == "" {
-				protectedKey = syncResp.Profile.Key
-			}
-			if deriveSalt == "" {
-				deriveSalt = crypto.NormalizeEmail(syncResp.Profile.Email)
-			}
-			if kdf.Iterations == 0 {
-				kdf = crypto.KDFConfig{Type: crypto.KDFType(syncResp.Profile.KDF), Iterations: uint32(syncResp.Profile.KDFIters)}
-				if syncResp.Profile.KDFMemory != nil {
-					kdf.MemoryMB = uint32(*syncResp.Profile.KDFMemory)
-				}
-				if syncResp.Profile.KDFParallel != nil {
-					kdf.Parallelism = uint32(*syncResp.Profile.KDFParallel)
-				}
-			}
-		}
-		if protectedKey == "" {
-			return "", ErrSSOMasterPasswordRequired
-		}
-		mk, err := crypto.DeriveKeyFromPassword(masterPassword, deriveSalt, kdf)
-		if err != nil {
-			return "", err
-		}
-		defer crypto.ZeroBytes(mk[:])
-		uk, err := crypto.DecryptUserKey(protectedKey, mk)
-		if err != nil {
-			return "", ErrInvalidPassword
-		}
-		defer uk.Zero()
-		userKey = uk
-	}
 	return l.p.commitLogin(ctx, l.ps, loginResult{
 		endpoints: l.endpoints, client: l.client, token: l.tok, grant: GrantSSO,
-		kdfSalt: rawSalt, kdf: kdf, userKey: userKey,
+		kdfSalt: l.tok.MasterPasswordSalt(), kdf: l.tok.MasterPasswordKDF(), masterPassword: masterPassword,
 	})
 }
 
@@ -337,15 +295,16 @@ func (p *Profile) LoginAPIKey(ctx context.Context, key APIKey) error {
 }
 
 type loginResult struct {
-	endpoints api.Endpoints
-	client    *api.Client
-	token     *api.TokenResponse
-	grant     string
-	email     string
-	kdfSalt   string
-	kdf       crypto.KDFConfig
-	userKey   *crypto.SymmetricKey // nil for an API key or locked SSO login
-	apiKey    *APIKey
+	endpoints      api.Endpoints
+	client         *api.Client
+	token          *api.TokenResponse
+	grant          string
+	email          string
+	kdfSalt        string
+	kdf            crypto.KDFConfig
+	userKey        *crypto.SymmetricKey // nil for an API key or locked SSO login
+	masterPassword []byte               // optional SSO unlock, derived from the snapshot being committed
+	apiKey         *APIKey
 }
 
 // commitLogin fetches the vault with a new token and records the account.
@@ -408,6 +367,18 @@ func (p *Profile) commitLogin(ctx context.Context, startPS *profileState, r logi
 	snap := &store.Snapshot{
 		SchemaVersion: store.CurrentSchemaVersion, AccountID: sub, ServerURL: r.endpoints.API, Email: email,
 		KDFSalt: r.kdfSalt, KDF: kdf, ProtectedKey: protectedKey, RevisionDate: revDate, LastSyncAt: now, RawSyncJSON: json.RawMessage(rawSync),
+	}
+	if len(r.masterPassword) > 0 {
+		mk, err := crypto.DeriveKeyFromPassword(r.masterPassword, snap.EffectiveKDFSalt(), snap.KDF)
+		if err != nil {
+			return "", err
+		}
+		defer crypto.ZeroBytes(mk[:])
+		r.userKey, err = crypto.DecryptUserKey(snap.ProtectedKey, mk)
+		if err != nil {
+			return "", ErrInvalidPassword
+		}
+		defer r.userKey.Zero()
 	}
 	var session string
 	err = p.exclusive(func() error {

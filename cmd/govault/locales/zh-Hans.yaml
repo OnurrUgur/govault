@@ -48,6 +48,7 @@ orSignInWith: 或
 ssoServerRequired: 使用 SSO 登录需要填写服务器 URL。
 ssoWaitingTitle: 请在浏览器中完成登录
 ssoWaitingDetail: 在已打开的浏览器窗口中完成单点登录，然后返回 GoVault。
+ssoBrowserFailed: 无法打开浏览器。请设置默认浏览器，然后重新登录。
 ssoOpenBrowserAgain: 重新打开浏览器
 togglePasswordVisibility: 切换密码显示
 
