@@ -30,7 +30,12 @@ try {
         if (![Window]::MoveWindow($window, 30, 30, $width, 700, $true)) { throw 'Resize failed' }
         Start-Sleep -Milliseconds 500
     }
-    if ($p.HasExited -or !$p.CloseMainWindow() -or !$p.WaitForExit(10000)) { throw 'Demo did not close normally' }
+    if ($p.HasExited) { throw 'Demo exited during repaint' }
+    # Closing the window keeps GoVault in the tray. Choose GoVault > Quit.
+    $shell.SendKeys('%g')
+    Start-Sleep -Milliseconds 300
+    $shell.SendKeys('{END}{ENTER}')
+    if (!$p.WaitForExit(10000)) { throw 'Demo did not exit after Quit' }
     if ($p.ExitCode -ne 0) { throw "Demo exited with $($p.ExitCode)" }
 } finally {
     if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
