@@ -31,11 +31,17 @@ try {
         Start-Sleep -Milliseconds 500
     }
     if ($p.HasExited) { throw 'Demo exited during repaint' }
-    # Closing the window keeps GoVault in the tray. Choose GoVault > Quit.
-    $shell.SendKeys('%g')
-    Start-Sleep -Milliseconds 300
-    $shell.SendKeys('{END}{ENTER}')
-    if (!$p.WaitForExit(10000)) { throw 'Demo did not exit after Quit' }
+    # Locate the actual Settings switch via UI Automation. Turning off the
+    # tray makes closing the last window quit instead of running in background.
+    Add-Type -AssemblyName UIAutomationClient
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($window)
+    $byId = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'settings-show-tray')
+    $tray = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byId)
+    if (!$tray) { throw 'Settings tray switch not found after Ctrl+comma' }
+    $toggle = $tray.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    if ($toggle.Current.ToggleState -eq 'On') { $toggle.Toggle() }
+    Start-Sleep -Milliseconds 500
+    if (!$p.CloseMainWindow() -or !$p.WaitForExit(10000)) { throw 'Demo did not exit after close' }
     if ($p.ExitCode -ne 0) { throw "Demo exited with $($p.ExitCode)" }
 } finally {
     if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
