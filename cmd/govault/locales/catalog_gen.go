@@ -2300,6 +2300,8 @@ const (
 	textCommandLineToolFailed
 	textBiometricUnavailable
 	textWindowsHelloDetail
+	textWindowsHelloPersistent
+	textWindowsHelloRecovery
 	textWindowsHelloUnavailable
 	textBiometricDetail
 	textBiometricHardware
@@ -2889,6 +2891,8 @@ var keyOfText = [numTexts]string{
 	"commandLineToolFailed",
 	"biometricUnavailable",
 	"windowsHelloDetail",
+	"windowsHelloPersistent",
+	"windowsHelloRecovery",
 	"windowsHelloUnavailable",
 	"biometricDetail",
 	"biometricHardware",
@@ -3476,6 +3480,8 @@ var textsEn = i18n.NewTexts(""+
 	"Could not change the gv command"+
 	"Touch ID unavailable on this Mac — pair a Touch ID keyboard or enroll in System Settings."+
 	"Use your PIN, face, or fingerprint until GoVault exits. Enter your master password once after each restart."+
+	"Works after you quit and reopen GoVault."+
+	"Unlock with your master password to set up Windows Hello again."+
 	"Windows Hello is unavailable. Check your Windows sign-in options."+
 	"Keeps a wrapped key in the system keychain for fast unlock."+
 	"Hardware-enforced: macOS releases the key only after Touch ID."+
@@ -4060,6 +4066,8 @@ var textsEn = i18n.NewTexts(""+
 		31,
 		91,
 		107,
+		40,
+		63,
 		65,
 		59,
 		62,
@@ -4647,6 +4655,8 @@ var textsDe = i18n.NewTexts(""+
 	"Befehl gv konnte nicht geändert werden"+
 	"Touch ID auf diesem Mac nicht verfügbar – kopple eine Touch ID-Tastatur oder richte es in den Systemeinstellungen ein."+
 	"Mit PIN, Gesicht oder Fingerabdruck entsperren, bis GoVault beendet wird. Nach jedem Neustart ist einmal das Master-Passwort erforderlich."+
+	"Funktioniert auch nach einem Neustart von GoVault."+
+	"Entsperre mit deinem Master-Passwort, um Windows Hello erneut einzurichten."+
 	"Windows Hello ist nicht verfügbar. Prüfe die Windows-Anmeldeoptionen."+
 	"Speichert einen geschützten Schlüssel im System-Schlüsselbund zum schnellen Entsperren."+
 	"Hardware-Schutz: macOS gibt den Schlüssel erst nach Touch ID frei."+
@@ -5231,6 +5241,8 @@ var textsDe = i18n.NewTexts(""+
 		39,
 		121,
 		138,
+		50,
+		75,
 		71,
 		90,
 		67,
@@ -5818,6 +5830,8 @@ var textsEs = i18n.NewTexts(""+
 	"No se pudo cambiar el comando gv"+
 	"Touch ID no está disponible en este Mac — enlaza un teclado con Touch ID o configúralo en Ajustes del Sistema."+
 	"Usa tu PIN, rostro o huella hasta que cierres GoVault. Introduce la contraseña maestra una vez después de cada reinicio."+
+	"Funciona después de cerrar y volver a abrir GoVault."+
+	"Desbloquea con tu contraseña maestra para volver a configurar Windows Hello."+
 	"Windows Hello no está disponible. Revisa las opciones de inicio de sesión de Windows."+
 	"Guarda una clave envuelta en el llavero del sistema para desbloquear rápido."+
 	"Protección por hardware: macOS solo libera la clave tras Touch ID."+
@@ -6402,6 +6416,8 @@ var textsEs = i18n.NewTexts(""+
 		32,
 		114,
 		122,
+		53,
+		77,
 		87,
 		77,
 		67,
@@ -6989,6 +7005,8 @@ var textsFr = i18n.NewTexts(""+
 	"Impossible de modifier la commande gv"+
 	"Touch ID indisponible sur ce Mac — jumelez un clavier Touch ID ou configurez-le dans Réglages Système."+
 	"Utilisez votre code PIN, votre visage ou votre empreinte jusqu’à la fermeture de GoVault. Saisissez le mot de passe maître après chaque redémarrage."+
+	"Fonctionne après avoir quitté et rouvert GoVault."+
+	"Déverrouillez avec votre mot de passe maître pour reconfigurer Windows Hello."+
 	"Windows Hello est indisponible. Vérifiez les options de connexion de Windows."+
 	"Conserve une clé chiffrée dans le trousseau système pour un déverrouillage rapide."+
 	"Protection matérielle : macOS ne libère la clé qu’après Touch ID."+
@@ -7573,6 +7591,8 @@ var textsFr = i18n.NewTexts(""+
 		37,
 		106,
 		154,
+		51,
+		79,
 		78,
 		86,
 		71,
@@ -8160,6 +8180,8 @@ var textsJa = i18n.NewTexts(""+
 	"gv コマンドを変更できませんでした"+
 	"この Mac では Touch ID を利用できません。Touch ID 対応キーボードをペアリングするか、「システム設定」で登録してください。"+
 	"GoVault を終了するまで、PIN、顔認証、指紋認証で解除できます。再起動後は最初にマスターパスワードを入力してください。"+
+	"GoVault を終了して再度開いた後も使えます。"+
+	"マスターパスワードで解除して Windows Hello を再設定してください。"+
 	"Windows Hello を利用できません。Windows のサインイン オプションを確認してください。"+
 	"すばやくロック解除できるよう、ラップされたキーをシステムキーチェーンに保存します。"+
 	"ハードウェアレベルの保護：macOS は Touch ID 認証後にのみキーを解放します。"+
@@ -8744,6 +8766,8 @@ var textsJa = i18n.NewTexts(""+
 		48,
 		168,
 		167,
+		59,
+		90,
 		113,
 		123,
 		103,
@@ -9331,6 +9355,8 @@ var textsKo = i18n.NewTexts(""+
 	"gv 명령을 변경할 수 없습니다"+
 	"이 Mac에서 Touch ID를 사용할 수 없습니다. Touch ID 키보드를 페어링하거나 “시스템 설정”에서 등록하세요."+
 	"GoVault를 종료할 때까지 PIN, 얼굴 또는 지문으로 잠금을 해제합니다. 다시 시작하면 마스터 비밀번호를 한 번 입력해야 합니다."+
+	"GoVault를 종료한 후 다시 열어도 사용할 수 있습니다."+
+	"마스터 비밀번호로 잠금을 해제하여 Windows Hello를 다시 설정하세요."+
 	"Windows Hello를 사용할 수 없습니다. Windows 로그인 옵션을 확인하세요."+
 	"빠른 잠금 해제를 위해 래핑된 키를 시스템 키체인에 보관합니다."+
 	"하드웨어 수준 보호: macOS는 Touch ID 인증 후에만 키를 해제합니다."+
@@ -9915,6 +9941,8 @@ var textsKo = i18n.NewTexts(""+
 		39,
 		140,
 		167,
+		69,
+		89,
 		89,
 		87,
 		86,
@@ -10502,6 +10530,8 @@ var textsPtBR = i18n.NewTexts(""+
 	"Não foi possível alterar o comando gv"+
 	"Touch ID indisponível neste Mac — emparelhe um teclado com Touch ID ou configure nos Ajustes do Sistema."+
 	"Use seu PIN, rosto ou impressão digital até fechar o GoVault. Digite a senha mestra uma vez após cada reinicialização."+
+	"Funciona após fechar e reabrir o GoVault."+
+	"Desbloqueie com sua senha mestra para configurar o Windows Hello novamente."+
 	"O Windows Hello está indisponível. Verifique as opções de entrada do Windows."+
 	"Mantém uma chave protegida nas chaves do sistema para desbloqueio rápido."+
 	"Proteção por hardware: o macOS libera a chave somente após Touch ID."+
@@ -11086,6 +11116,8 @@ var textsPtBR = i18n.NewTexts(""+
 		39,
 		107,
 		123,
+		42,
+		75,
 		81,
 		75,
 		71,
@@ -11673,6 +11705,8 @@ var textsRu = i18n.NewTexts(""+
 	"Не удалось изменить команду gv"+
 	"Touch ID недоступен на этом Mac — подключите клавиатуру с Touch ID или настройте его в Системных настройках."+
 	"Используйте ПИН-код, лицо или отпечаток пальца до выхода из GoVault. После каждого запуска один раз введите мастер-пароль."+
+	"Работает после перезапуска GoVault."+
+	"Разблокируйте хранилище мастер-паролем, чтобы снова настроить Windows Hello."+
 	"Windows Hello недоступен. Проверьте параметры входа в Windows."+
 	"Хранит защищённый ключ в системной связке ключей для быстрой разблокировки."+
 	"Аппаратная защита: macOS выдаёт ключ только после проверки Touch ID."+
@@ -12257,6 +12291,8 @@ var textsRu = i18n.NewTexts(""+
 		54,
 		182,
 		216,
+		59,
+		130,
 		96,
 		140,
 		113,
@@ -12844,6 +12880,8 @@ var textsZhHans = i18n.NewTexts(""+
 	"无法更改 gv 命令"+
 	"此 Mac 上 Touch ID 不可用——请配对带有 Touch ID 的键盘或在“系统设置”中注册指纹。"+
 	"退出 GoVault 前可使用 PIN、人脸或指纹解锁。每次重新启动后需先输入一次主密码。"+
+	"退出并重新打开 GoVault 后仍可使用。"+
+	"使用主密码解锁以重新设置 Windows Hello。"+
 	"Windows Hello 不可用。请检查 Windows 登录选项。"+
 	"在系统钥匙串中保存封装密钥以实现快速解锁。"+
 	"硬件级保护：macOS 仅在通过 Touch ID 验证后释放密钥。"+
@@ -13428,6 +13466,8 @@ var textsZhHans = i18n.NewTexts(""+
 		22,
 		112,
 		109,
+		48,
+		53,
 		59,
 		63,
 		70,
@@ -14015,6 +14055,8 @@ var textsZhHant = i18n.NewTexts(""+
 	"無法變更 gv 指令"+
 	"此 Mac 上無法使用 Touch ID——請配對具備 Touch ID 的鍵盤或在「系統設定」中註冊指紋。"+
 	"結束 GoVault 前可使用 PIN、人臉或指紋解鎖。每次重新啟動後需先輸入一次主密碼。"+
+	"結束並重新開啟 GoVault 後仍可使用。"+
+	"請以主密碼解鎖以重新設定 Windows Hello。"+
 	"無法使用 Windows Hello。請檢查 Windows 登入選項。"+
 	"在系統鑰匙圈中保存封裝金鑰以快速解鎖。"+
 	"硬體級保護：macOS 僅在通過 Touch ID 驗證後釋放金鑰。"+
@@ -14599,6 +14641,8 @@ var textsZhHant = i18n.NewTexts(""+
 		22,
 		114,
 		109,
+		48,
+		53,
 		62,
 		57,
 		70,
@@ -26496,6 +26540,20 @@ func WindowsHelloDetail(cx *core.Scope) string { return For(cx).WindowsHelloDeta
 
 // WindowsHelloDetail is the package's WindowsHelloDetail in the language of msgs.
 func (msgs Messages) WindowsHelloDetail() string { return msgs.text(textWindowsHelloDetail) }
+
+// WindowsHelloPersistent says "Works after you quit and reopen GoVault."
+// in the language the app shows under cx.
+func WindowsHelloPersistent(cx *core.Scope) string { return For(cx).WindowsHelloPersistent() }
+
+// WindowsHelloPersistent is the package's WindowsHelloPersistent in the language of msgs.
+func (msgs Messages) WindowsHelloPersistent() string { return msgs.text(textWindowsHelloPersistent) }
+
+// WindowsHelloRecovery says "Unlock with your master password to set up Windows Hello again."
+// in the language the app shows under cx.
+func WindowsHelloRecovery(cx *core.Scope) string { return For(cx).WindowsHelloRecovery() }
+
+// WindowsHelloRecovery is the package's WindowsHelloRecovery in the language of msgs.
+func (msgs Messages) WindowsHelloRecovery() string { return msgs.text(textWindowsHelloRecovery) }
 
 // WindowsHelloUnavailable says "Windows Hello is unavailable. Check your Windows sign-in options."
 // in the language the app shows under cx.

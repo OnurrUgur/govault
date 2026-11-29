@@ -440,6 +440,9 @@ func biometricRows(cx *core.Scope, m *AppModel, available, enabled bool) []core.
 	detail := locales.BiometricDetail(cx)
 	if runtime.GOOS == "windows" {
 		detail = locales.WindowsHelloDetail(cx)
+		if enabled && m.Prefs.Get().PersistentHello {
+			detail = locales.WindowsHelloPersistent(cx)
+		}
 	}
 	rows := []core.Node{settingsRow(
 		label,

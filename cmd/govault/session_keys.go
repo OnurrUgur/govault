@@ -9,6 +9,7 @@ import (
 )
 
 type sessionKeys struct {
+	hello       *helloStore
 	credentials store.SecretStore
 	mu          sync.Mutex
 	account     string
@@ -22,6 +23,11 @@ func (s *sessionKeys) Has(id string) bool {
 }
 
 func (s *sessionKeys) Clear() {
+	if s.hello != nil {
+		s.hello.mu.Lock()
+		s.hello.epoch++
+		s.hello.mu.Unlock()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.clear()
@@ -51,6 +57,9 @@ func (s *sessionKeys) SetUserKey(accountID string, raw []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.clear()
+	if s.hello != nil && s.hello.hasReceipt(accountID) {
+		return
+	}
 	s.account = accountID
 	s.key = bytes.Clone(raw)
 }
@@ -72,6 +81,9 @@ func (s *sessionKeys) Delete(account string) error {
 	defer s.mu.Unlock()
 	if account == biometricKeyPrefix+s.account {
 		s.clear()
+	}
+	if s.hello != nil {
+		return s.hello.revoke(account[len(biometricKeyPrefix):])
 	}
 	return nil
 }

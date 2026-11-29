@@ -134,6 +134,13 @@ func NewDesktopShell(app *core.Scope, demoMode bool) *DesktopShell {
 	hooks := shell.platformHooks(secrets)
 	hooks.BiometricHardwareBound = keychain.HardwareBound
 	if session != nil {
+		session.hello = platformHelloStore(svc.TrustedServerURL)
+		if h := session.hello; h != nil {
+			hooks.EnrollHello = func(id string, attempt uint64, reason string) error {
+				return svc.EnrollUserKey(id, attempt, func(raw []byte, commit func(func() error) error) error { return h.enroll(id, raw, reason, commit) })
+			}
+			hooks.UnlockHello = h.unlock
+		}
 		hooks.SessionKeyAvailable = session.Has
 		hooks.ClearSessionKey = session.Clear
 	}
@@ -147,6 +154,15 @@ func NewDesktopShell(app *core.Scope, demoMode bool) *DesktopShell {
 	shell.model = govaultui.NewAppModel(app, svc, hooks)
 	if meta != nil {
 		shell.model.SyncAccountMetaFromSnapshot()
+	}
+	if session != nil && session.hello != nil && accountID != "" && session.hello.hasReceipt(accountID) {
+		shell.model.UpdatePrefs(func(p govaultui.UserPrefs) govaultui.UserPrefs {
+			if p.AccountID == accountID {
+				p.PersistentHello = true
+				p.BiometricEnabled = true
+			}
+			return p
+		})
 	}
 	shell.finishSetup()
 	return shell

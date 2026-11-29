@@ -664,6 +664,8 @@ commandLineToolChanged: La commande gv a été modifiée entre-temps. Vérifiez 
 commandLineToolFailed: Impossible de modifier la commande gv
 biometricUnavailable: Touch ID indisponible sur ce Mac — jumelez un clavier Touch ID ou configurez-le dans Réglages Système.
 windowsHelloDetail: Utilisez votre code PIN, votre visage ou votre empreinte jusqu’à la fermeture de GoVault. Saisissez le mot de passe maître après chaque redémarrage.
+windowsHelloPersistent: Fonctionne après avoir quitté et rouvert GoVault.
+windowsHelloRecovery: Déverrouillez avec votre mot de passe maître pour reconfigurer Windows Hello.
 windowsHelloUnavailable: Windows Hello est indisponible. Vérifiez les options de connexion de Windows.
 biometricDetail: Conserve une clé chiffrée dans le trousseau système pour un déverrouillage rapide.
 biometricHardware: "Protection matérielle : macOS ne libère la clé qu’après Touch ID."

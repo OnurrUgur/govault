@@ -63,7 +63,11 @@ func LockView(cx *core.Scope, m *AppModel) core.Node {
 		core.Show{
 			When: func() bool { return m.Hooks.SessionKeyAvailable != nil && m.Prefs.Get().BiometricEnabled },
 			Then: func(cx *core.Scope) core.Node {
-				return core.Text{Class: "text-center text-[12px] text-gv-fg2", Content: locales.WindowsHelloDetail(cx)}
+				detail := locales.WindowsHelloDetail(cx)
+				if m.Prefs.Get().PersistentHello {
+					detail = locales.WindowsHelloPersistent(cx)
+				}
+				return core.Text{Class: "text-center text-[12px] text-gv-fg2", Content: detail}
 			},
 		},
 		core.Show{

@@ -795,6 +795,29 @@ func (s *Service) EnableBiometricUnlock(secrets store.SecretStore) error {
 	return secrets.Set(userKeyPrefix+accountID, base64.StdEncoding.EncodeToString(raw[:]))
 }
 
+// EnrollUserKey lets the platform verify a candidate outside the session lock.
+// Only its short publication step runs under the original unlocked session.
+func (s *Service) EnrollUserKey(id string, attempt uint64, enroll func([]byte, func(func() error) error) error) error {
+	s.mu.RLock()
+	if s.status != StatusUnlocked || s.accountID != id || s.sessionGen != attempt {
+		s.mu.RUnlock()
+		return ErrLocked
+	}
+	raw := s.userKey.Bytes()
+	s.mu.RUnlock()
+	defer clear(raw[:])
+	return enroll(raw[:], func(publish func() error) error {
+		s.persistMu.Lock()
+		defer s.persistMu.Unlock()
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		if s.status != StatusUnlocked || s.accountID != id || s.sessionGen != attempt {
+			return ErrLocked
+		}
+		return publish()
+	})
+}
+
 func (s *Service) DisableBiometricUnlock(secrets store.SecretStore) error {
 	if secrets == nil {
 		return ErrInvalidSecretStore

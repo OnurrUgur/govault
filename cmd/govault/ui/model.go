@@ -66,6 +66,7 @@ type UserPrefs struct {
 	// Appearance is "light" or "dark" as chosen in Settings, "" the
 	// system's.
 	Appearance            string                `json:"appearance,omitempty"`
+	PersistentHello       bool                  `json:"persistentHello,omitempty"`
 	BiometricEnabled      bool                  `json:"biometricEnabled"`
 	AutoPromptBiometric   bool                  `json:"autoPromptBiometric"`
 	AutoLockMinutes       int                   `json:"autoLockMinutes"`
@@ -168,6 +169,8 @@ type PlatformHooks struct {
 	// BiometricHardwareBound reports whether the biometric key of an account is
 	// in a keychain that macOS releases only after its own Touch ID check.
 	BiometricHardwareBound func(accountID string) bool
+	EnrollHello            func(string, uint64, string) error
+	UnlockHello            func(string, string) ([]byte, error)
 	SessionKeyAvailable    func(string) bool
 	ClearSessionKey        func()
 	// ChooseSavePath asks where to save a file without creating or changing
@@ -184,6 +187,7 @@ type PlatformHooks struct {
 	SSOCallbackPorts [2]int
 }
 
+var ErrHelloUnsupported = errors.New("persistent Windows Hello unsupported")
 var ErrBiometricCancelled = errors.New("biometric authentication cancelled")
 
 // SSHAgentHost runs the local ssh-agent socket that serves vault SSH keys.
@@ -444,6 +448,8 @@ type AppModel struct {
 	LockError        *core.Signal[string]
 	LockShowPW       *core.Signal[bool]
 	LockAutoFired    bool
+	enrollingHello   bool
+	helloChange      uint64
 	pendingBiometric *biometricPrompt
 	LockPasswordRef  core.Ref
 
@@ -891,7 +897,16 @@ func (m *AppModel) UpdatePrefs(fn func(p UserPrefs) UserPrefs) {
 	_ = m.Prefs.Update(func(old UserPrefs) UserPrefs {
 		next := fn(old)
 		if m.Hooks.ClearSessionKey != nil && next.AccountID != old.AccountID {
+			m.helloChange++
+			if old.PersistentHello && m.LockBusy.Get() {
+				m.RevokePending()
+				if m.Core.Status() == state.StatusLocked {
+					m.Core.RevokeAuthAttempts()
+				}
+				m.LockBusy.Set(false)
+			}
 			m.Hooks.ClearSessionKey()
+			next.PersistentHello = false
 			next.BiometricEnabled = false
 		}
 		return next
@@ -1781,7 +1796,7 @@ func (m *AppModel) UnlockWithPassword() {
 				m.LockPasswordRef.Focus()
 				return
 			}
-			if m.Hooks.SessionKeyAvailable != nil && m.Prefs.Get().BiometricEnabled {
+			if m.Hooks.SessionKeyAvailable != nil && !m.Prefs.Get().PersistentHello && m.Prefs.Get().BiometricEnabled {
 				_ = m.Core.EnableBiometricUnlock(m.Hooks.Secrets)
 			}
 			m.finishUnlock()
@@ -1807,7 +1822,7 @@ func (m *AppModel) unlockFailed(msg string) {
 
 func (m *AppModel) biometricUnlockReady() bool {
 	p := m.Prefs.Get()
-	return m.CanUseBiometric() && p.BiometricEnabled && (m.Hooks.SessionKeyAvailable == nil || m.Hooks.SessionKeyAvailable(p.AccountID))
+	return m.CanUseBiometric() && p.BiometricEnabled && (p.PersistentHello && m.Hooks.UnlockHello != nil || m.Hooks.SessionKeyAvailable == nil || m.Hooks.SessionKeyAvailable(p.AccountID))
 }
 
 type biometricPrompt struct {
@@ -1854,17 +1869,39 @@ func (m *AppModel) UnlockWithBiometric(cx *core.Scope) {
 	secrets := m.Hooks.Secrets
 	gen := m.LockGeneration()
 	ctx := state.WithAuthAttempt(context.Background(), m.Core.AuthAttempt())
+	var native *biometricPrompt
 	postCurrent := func(fn func()) {
 		m.Scope.Post(func() {
-			if gen == m.LockGeneration() && accountID == m.Prefs.Get().AccountID {
+			if native != nil {
+				if m.pendingBiometric != native {
+					return
+				}
+				m.pendingBiometric = nil
+			}
+			if fn != nil && gen == m.LockGeneration() && accountID == m.Prefs.Get().AccountID {
 				fn()
 			}
 		})
 	}
+	persistent := m.Prefs.Get().PersistentHello && m.Hooks.UnlockHello != nil
+	reason := locales.BiometricUnlockReason(m.Scope)
 	readKey := func() {
 		go func() {
 			var raw []byte
-			if session, ok := secrets.(store.SessionUserKeys); ok {
+			if persistent {
+				var err error
+				raw, err = m.Hooks.UnlockHello(accountID, reason)
+				if err != nil {
+					postCurrent(func() {
+						msg := locales.WindowsHelloRecovery(m.Scope)
+						if errors.Is(err, ErrBiometricCancelled) {
+							msg = ""
+						}
+						m.unlockFailed(msg)
+					})
+					return
+				}
+			} else if session, ok := secrets.(store.SessionUserKeys); ok {
 				raw = session.CopyUserKey(accountID)
 				if raw == nil {
 					postCurrent(func() { m.unlockFailed(locales.BiometricKeyUnavailable(m.Scope)) })
@@ -1894,7 +1931,10 @@ func (m *AppModel) UnlockWithBiometric(cx *core.Scope) {
 				return
 			}
 			defer key.Zero()
-
+			if persistent && gen != m.LockGeneration() {
+				postCurrent(nil)
+				return
+			}
 			err = m.Core.UnlockWithUserKey(ctx, key)
 			postCurrent(func() {
 				if err != nil {
@@ -1907,6 +1947,23 @@ func (m *AppModel) UnlockWithBiometric(cx *core.Scope) {
 		}()
 	}
 
+	if persistent {
+		native = &biometricPrompt{window: cx.CurrentWindow()}
+		native.cancel = func() {
+			if m.pendingBiometric != native {
+				return
+			}
+			m.pendingBiometric = nil
+			if gen == m.LockGeneration() && accountID == m.Prefs.Get().AccountID {
+				m.RevokePending()
+				m.Core.RevokeAuthAttempts()
+				m.LockBusy.Set(false)
+			}
+		}
+		m.pendingBiometric = native
+		readKey()
+		return
+	}
 	if m.Hooks.BiometricHardwareBound != nil && m.Hooks.BiometricHardwareBound(accountID) {
 		readKey()
 		return
@@ -1931,22 +1988,68 @@ func (m *AppModel) ToggleBiometric(cx *core.Scope, enable bool) {
 	}
 	if m.Hooks.SessionKeyAvailable != nil {
 		if !enable {
-			m.Hooks.ClearSessionKey()
-			m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.BiometricEnabled = false; return p })
+			m.helloChange++
+			if m.Hooks.EnrollHello != nil {
+				if err := m.Core.DisableBiometricUnlock(m.Hooks.Secrets); err != nil {
+					m.ShowToast(ui.ToastError, locales.BiometricDisableFailed(m.Scope), m.errorText(err))
+					return
+				}
+			} else {
+				m.Hooks.ClearSessionKey()
+			}
+			m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.PersistentHello = false; p.BiometricEnabled = false; return p })
 		} else if m.CanUseBiometric() {
-			m.authenticate(cx, locales.BiometricEnableReason(m.Scope, m.BiometricLabel()), func(res core.BiometricResult) {
-				if res != core.BiometricSuccess {
-					if res != core.BiometricCancelled {
-						m.ShowToast(ui.ToastError, locales.BiometricEnableFailed(m.Scope), "")
+			fallback := func() {
+				m.authenticate(cx, locales.BiometricEnableReason(m.Scope, m.BiometricLabel()), func(res core.BiometricResult) {
+					if res != core.BiometricSuccess {
+						if res != core.BiometricCancelled {
+							m.ShowToast(ui.ToastError, locales.BiometricEnableFailed(m.Scope), "")
+						}
+						return
 					}
-					return
-				}
-				if err := m.Core.EnableBiometricUnlock(m.Hooks.Secrets); err != nil {
-					m.ShowToast(ui.ToastError, locales.BiometricEnableFailed(m.Scope), m.errorText(err))
-					return
-				}
-				m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.BiometricEnabled = true; return p })
-			})
+					if err := m.Core.EnableBiometricUnlock(m.Hooks.Secrets); err != nil {
+						m.ShowToast(ui.ToastError, locales.BiometricEnableFailed(m.Scope), m.errorText(err))
+						return
+					}
+					m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.BiometricEnabled = true; return p })
+				})
+			}
+			if m.Hooks.EnrollHello == nil {
+				fallback()
+				return
+			}
+			if m.enrollingHello {
+				return
+			}
+			m.enrollingHello = true
+			change := m.helloChange
+			p := m.Prefs.Get()
+			attempt := m.Core.AuthAttempt()
+			reason := locales.BiometricEnableReason(m.Scope, m.BiometricLabel())
+			go func() {
+				err := m.Hooks.EnrollHello(p.AccountID, attempt, reason)
+				m.Scope.Post(func() {
+					m.enrollingHello = false
+					if m.helloChange != change || m.Core.AuthAttempt() != attempt || m.Prefs.Get().AccountID != p.AccountID {
+						return
+					}
+					if errors.Is(err, ErrHelloUnsupported) && !p.PersistentHello {
+						if cx.Disposed() {
+							return
+						}
+						fallback()
+						return
+					}
+					if err != nil {
+						if !errors.Is(err, ErrBiometricCancelled) {
+							m.ShowToast(ui.ToastError, locales.BiometricEnableFailed(m.Scope), m.errorText(err))
+						}
+						return
+					}
+					m.Hooks.ClearSessionKey()
+					m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.PersistentHello = true; p.BiometricEnabled = true; return p })
+				})
+			}()
 		} else {
 			m.ShowToast(ui.ToastError, locales.BiometricEnableFailed(m.Scope), "")
 		}

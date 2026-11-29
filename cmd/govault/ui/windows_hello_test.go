@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -57,12 +58,16 @@ func TestWindowsHelloAfterRestart(t *testing.T) {
 	}
 	app.Post(func() { m.ToggleBiometric(root, false) })
 	app.WaitUntil(time.Second, func() bool { return len(keys) == 0 && !m.Prefs.Get().BiometricEnabled })
+	app.Post(func() { m.Hooks.EnrollHello = func(string, uint64, string) error { return ErrHelloUnsupported } })
 	for _, logout := range []bool{false, true} {
 		app.Post(func() {
 			m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "acct-1"; return p })
 			m.ToggleBiometric(root, true)
 		})
 		app.WaitUntil(time.Second, m.biometricUnlockReady)
+		if m.Prefs.Get().PersistentHello {
+			t.Fatal("unsupported provider marked session key persistent")
+		}
 		app.Post(func() {
 			if logout {
 				m.forgetAccount()
@@ -71,6 +76,56 @@ func TestWindowsHelloAfterRestart(t *testing.T) {
 			}
 		})
 		app.WaitUntil(time.Second, func() bool { return len(keys) == 0 && !m.Prefs.Get().BiometricEnabled })
+	}
+}
+
+func TestPersistentHelloFromColdStart(t *testing.T) {
+	for _, change := range []string{"unlock", "cancel", "account", "logout"} {
+		t.Run(change, func(t *testing.T) {
+			started, release := make(chan struct{}), make(chan struct{})
+			returned := make(chan struct{})
+			svc := newMockVaultService(state.StatusLocked)
+			app, m, root := startSecurityApp(t, svc, PlatformHooks{Secrets: helloSecrets{}, SessionKeyAvailable: func(string) bool { return false }, ClearSessionKey: func() {}, UnlockHello: func(id, reason string) ([]byte, error) {
+				close(started)
+				<-release
+				defer close(returned)
+				if change == "cancel" {
+					return nil, ErrBiometricCancelled
+				}
+				return make([]byte, 64), nil
+			}})
+			app.Post(func() {
+				m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "acct-1"; return p })
+				m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.BiometricEnabled = true; p.PersistentHello = true; return p })
+				m.BiometricKind.Set(core.BiometricWindowsHello)
+				m.UnlockWithBiometric(root)
+			})
+			wait := func(ch chan struct{}) {
+				app.WaitUntil(time.Second, func() bool {
+					select {
+					case <-ch:
+						return true
+					default:
+						return false
+					}
+				})
+			}
+			wait(started)
+			app.Post(func() {
+				switch change {
+				case "account":
+					m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "other"; return p })
+				case "logout":
+					m.ServiceLeftUnlocked(state.StatusLoggedOut)
+				}
+				close(release)
+			})
+			wait(returned)
+			app.WaitUntil(time.Second, func() bool { return !m.LockBusy.Get() })
+			if (svc.Status() == state.StatusUnlocked) != (change == "unlock") || len(app.AuthenticationReasons) != 0 {
+				t.Fatal("unexpected unlock or second prompt")
+			}
+		})
 	}
 }
 
@@ -124,6 +179,74 @@ func TestHelloWindowCloseAndReopen(t *testing.T) {
 	if len(app.AuthenticationReasons) != 1 {
 		t.Fatal("closed window left an authentication request on another surface")
 	}
+}
+
+func TestNativeHelloWindowCloseAndReopen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		oldKey := bytes.Repeat([]byte{0x5a}, 64)
+		secondStarted, secondRelease := make(chan struct{}), make(chan struct{})
+		svc := newMockVaultService(state.StatusLocked)
+		started, release := make(chan struct{}), make(chan struct{})
+		var root, window *core.Scope
+		var m *AppModel
+		var w *desktop.Window
+		app := nsgotest.StartApp(t, func(cx *core.Scope) {
+			root = cx
+			m = NewAppModel(cx, svc, PlatformHooks{Secrets: helloSecrets{}, UnlockHello: func(string, string) ([]byte, error) { close(started); <-release; return oldKey, nil }})
+		}, nsgotest.Environment(core.Environment{OS: core.OSWindows}))
+		open := func() {
+			w = desktop.OpenWindow(root, desktop.WindowOptions{}, func(cx *core.Scope) core.Node { window = cx; return MainWindowView(cx, m) })
+		}
+		app.Post(func() {
+			open()
+			m.BiometricKind.Set(core.BiometricWindowsHello)
+			m.UpdatePrefs(func(p UserPrefs) UserPrefs {
+				p.AccountID = "acct-1"
+				p.PersistentHello = true
+				p.BiometricEnabled = true
+				return p
+			})
+			m.UnlockWithBiometric(window)
+		})
+		app.Settle()
+		<-started
+		app.Post(func() {
+			attempt := svc.AuthAttempt()
+			w.Close()
+			if m.pendingBiometric != nil || m.LockBusy.Get() || attempt == svc.AuthAttempt() {
+				t.Error("closing window did not revoke native unlock")
+			}
+			open()
+			m.Hooks.UnlockHello = func(string, string) ([]byte, error) {
+				close(secondStarted)
+				<-secondRelease
+				return nil, ErrBiometricCancelled
+			}
+			m.UnlockWithBiometric(window)
+		})
+		app.Settle()
+		<-secondStarted
+		newPrompt := m.pendingBiometric
+		close(release)
+		// Let the old worker finish, then deliver its posted result while the new provider is blocked.
+		synctest.Wait()
+		app.Settle()
+		if !bytes.Equal(oldKey, make([]byte, 64)) {
+			t.Error("late provider result was not wiped")
+		}
+		if svc.Status() != state.StatusLocked {
+			t.Error("closed window unlocked the vault")
+		}
+		if newPrompt == nil || m.pendingBiometric != newPrompt || !m.LockBusy.Get() {
+			t.Error("late result disturbed the new prompt")
+		}
+		close(secondRelease)
+		synctest.Wait()
+		app.Settle()
+		if m.LockBusy.Get() {
+			t.Error("second prompt remained busy after cancellation")
+		}
+	})
 }
 
 func TestPendingHelloCannotUnlockAnotherSession(t *testing.T) {
