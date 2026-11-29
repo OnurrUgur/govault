@@ -334,10 +334,14 @@ func TestZipPathsAreSafe(t *testing.T) {
 		var it struct{ ID string }
 		_ = json.Unmarshal([]byte(g.mustRun("create", "item", b64(`{"type":2,"name":"`+c.item+`","secureNote":{"type":0}}`))), &it)
 		file := filepath.Join(dir, "upload")
-		_ = os.WriteFile(file, []byte(c.item), 0o600)
-		named := filepath.Join(dir, strings.ReplaceAll(c.file, "/", "_"))
-		_ = os.Rename(file, named)
-		g.mustRun("create", "attachment", "--file", named, "--itemid", it.ID)
+		if err := os.WriteFile(file, []byte(c.item), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		g.mustRun("create", "attachment", "--file", file, "--itemid", it.ID)
+		// Server-supplied names need not be legal local filenames.
+		g.srv.Mutate(it.ID, func(item map[string]any, _, personal func(string) any) {
+			item["attachments"].([]map[string]any)[0]["fileName"] = personal(c.file)
+		})
 	}
 	g.mustRun("sync", "-f")
 	zipFile := filepath.Join(dir, "export.zip")
@@ -365,12 +369,21 @@ func TestZipPathsAreSafe(t *testing.T) {
 	}
 }
 
+// Replace the test profile directory with a file so even an administrator
+// cannot create the local copy inside it. TempDir owns both paths.
+func blockProfileDirectory(t *testing.T, dir string) {
+	if err := os.Rename(dir, dir+".saved"); err != nil {
+		t.Error(err)
+		return
+	}
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Error(err)
+	}
+}
+
 // An import whose items reach the server but not the local copy says so,
 // with the created IDs and an archive it could not restore.
 func TestImportReportsItemsTheLocalCopyMissed(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root writes read-only directories")
-	}
 	g := newGV(t)
 	g.srv.Configure(func(c *fakeserver.Config) { c.Premium = true })
 	g.login()
@@ -380,9 +393,8 @@ func TestImportReportsItemsTheLocalCopyMissed(t *testing.T) {
 	// The server takes the item; then the profile directory refuses the
 	// local copy's update.
 	dir := filepath.Dir(profileFile(g, "profile.json"))
-	g.srv.Configure(func(c *fakeserver.Config) { c.OnWrite = func() { _ = os.Chmod(dir, 0o500) } })
+	g.srv.Configure(func(c *fakeserver.Config) { c.OnWrite = func() { blockProfileDirectory(t, dir) } })
 	r := g.run("import", "bitwardenjson", file)
-	_ = os.Chmod(dir, 0o700)
 	if r.code != 1 || !strings.Contains(r.err, "src-1: created as ") || !strings.Contains(r.err, "archiving it again was skipped") {
 		t.Fatalf("import = %+v", r)
 	}
@@ -391,9 +403,6 @@ func TestImportReportsItemsTheLocalCopyMissed(t *testing.T) {
 // When the server archives the imported item but the local copy misses
 // the archive, the import says the archive is on the server.
 func TestImportReportsAnArchiveTheLocalCopyMissed(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root writes read-only directories")
-	}
 	g := newGV(t)
 	g.srv.Configure(func(c *fakeserver.Config) { c.Premium = true })
 	g.login()
@@ -405,12 +414,11 @@ func TestImportReportsAnArchiveTheLocalCopyMissed(t *testing.T) {
 	g.srv.Configure(func(c *fakeserver.Config) {
 		c.OnWrite = func() {
 			if writes++; writes == 2 {
-				_ = os.Chmod(dir, 0o500)
+				blockProfileDirectory(t, dir)
 			}
 		}
 	})
 	r := g.run("import", "bitwardenjson", file)
-	_ = os.Chmod(dir, 0o700)
 	if r.code != 1 || !strings.Contains(r.err, "archived on the server; the local copy does not show the archive") {
 		t.Fatalf("import = %+v", r)
 	}

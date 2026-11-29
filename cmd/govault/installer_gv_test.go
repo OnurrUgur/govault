@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -16,7 +17,7 @@ func launcherFunctions(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(src)
+	text := strings.ReplaceAll(string(src), "\r\n", "\n")
 	start := strings.Index(text, "write_gv_launcher() {")
 	const closing = "  } > \"$2\"\n}\n"
 	end := strings.Index(text[start:], closing)
@@ -35,6 +36,9 @@ type launcherFixture struct {
 // newLauncher installs the launcher for an image under a directory whose
 // name holds a quote, as a HOME can.
 func newLauncher(t *testing.T) *launcherFixture {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux installer requires POSIX shell and permissions")
+	}
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("no sh")
 	}
@@ -196,7 +200,7 @@ func TestSystemInstallDoesNotRunGVAsRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(src)
+	text := strings.ReplaceAll(string(src), "\r\n", "\n")
 	if strings.Contains(text, `run_maybe_root "${bin_dir}/gv"`) || strings.Contains(text, `as_root "${bin_dir}/gv"`) {
 		t.Fatal("install-linux.sh runs gv through root")
 	}

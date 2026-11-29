@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -212,7 +213,7 @@ func TestRevokedAttachmentSaveLeavesDestinationUntouched(t *testing.T) {
 	if data, _ := os.ReadFile(dest); string(data) != "plaintext" {
 		t.Fatalf("published content = %q", data)
 	}
-	if fi, _ := os.Stat(dest); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(dest); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("published mode = %v", fi.Mode().Perm())
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 1 {

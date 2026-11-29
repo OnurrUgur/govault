@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -329,7 +330,7 @@ func TestReadsSendNoVaultChanges(t *testing.T) {
 	if err != nil || string(got) != fakeserver.AttachmentBody {
 		t.Fatalf("attachment = %q, %v", got, err)
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, fakeserver.AttachmentName)); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(filepath.Join(dir, fakeserver.AttachmentName)); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("attachment mode = %v", fi.Mode())
 	}
 }
@@ -458,13 +459,13 @@ func TestProfileDirectoryPerPlatform(t *testing.T) {
 	} {
 		env := map[string]string{"HOME": "/home/u", "APPDATA": `C:\Users\u\AppData\Roaming`}
 		a := &app{env: &Environment{GOOS: c.goos, Getenv: func(k string) string { return env[k] }}}
-		if got, _ := a.profileDir(); got != c.want {
+		if got, _ := a.profileDir(); got != filepath.FromSlash(c.want) {
 			t.Errorf("%s: %q, want %q", c.goos, got, c.want)
 		}
 	}
 	env := map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "/xdg"}
 	a := &app{env: &Environment{GOOS: "linux", Getenv: func(k string) string { return env[k] }}}
-	if got, _ := a.profileDir(); got != "/xdg/GoVault CLI" {
+	if got, _ := a.profileDir(); got != filepath.FromSlash("/xdg/GoVault CLI") {
 		t.Errorf("XDG_CONFIG_HOME: %q", got)
 	}
 }

@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -46,7 +47,7 @@ func TestAttachmentsCardUploadDownloadDelete(t *testing.T) {
 	app.WaitUntil(2*time.Second, func() bool {
 		data, err := os.ReadFile(saved)
 		fi, statErr := os.Stat(saved)
-		return err == nil && string(data) == "contents of codes.txt" && statErr == nil && fi.Mode().Perm() == 0o600
+		return err == nil && string(data) == "contents of codes.txt" && statErr == nil && (runtime.GOOS == "windows" || fi.Mode().Perm() == 0o600)
 	})
 
 	app.Press("id:detail-attach-file")

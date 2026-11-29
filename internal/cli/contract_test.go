@@ -93,6 +93,12 @@ var (
 // server address, session keys, temp paths, sync times and TOTP codes.
 func normalize(s string, srv *fakeserver.Server, tmp string) string {
 	s = strings.ReplaceAll(s, srv.URL(), "{{SERVER}}")
+	if filepath.Separator == '\\' {
+		// JSON response mode escapes the separators in the absolute path.
+		escaped := strings.ReplaceAll(tmp, `\`, `\\`)
+		s = strings.ReplaceAll(s, escaped+`\\`, "{{TMP}}/")
+		s = strings.ReplaceAll(s, tmp+`\`, "{{TMP}}/")
+	}
 	s = strings.ReplaceAll(s, tmp, "{{TMP}}")
 	s = strings.ReplaceAll(s, "/private"+tmp, "{{TMP}}")
 	s = sessionPattern.ReplaceAllString(s, "{{SESSION}}")

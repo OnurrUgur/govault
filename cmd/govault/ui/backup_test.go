@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -175,7 +176,7 @@ func TestExportEncryptedBackup(t *testing.T) {
 	app.Post(func() { m.BackupPW2.Set("long backup pass"); m.ConfirmBackupDialog(m.Scope) })
 	app.WaitUntil(10*time.Second, func() bool { _, err := os.Stat(dest); return err == nil })
 
-	if fi, _ := os.Stat(dest); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(dest); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("backup mode = %v", fi.Mode().Perm())
 	}
 	data, _ := os.ReadFile(dest)

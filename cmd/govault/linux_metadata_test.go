@@ -48,7 +48,7 @@ func TestLinuxShareHoldsOnlyTheMetainfo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`(?m)^  share: linux/share$`).Match(cfg) {
+	if !regexp.MustCompile(`(?m)^  share: linux/share\r?$`).Match(cfg) {
 		t.Fatal("nsgo.yaml does not set linux.share to linux/share")
 	}
 	var files []string
