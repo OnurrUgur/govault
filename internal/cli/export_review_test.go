@@ -369,14 +369,19 @@ func TestZipPathsAreSafe(t *testing.T) {
 	}
 }
 
-// Replace the test profile directory with a file so even an administrator
-// cannot create the local copy inside it. TempDir owns both paths.
-func blockProfileDirectory(t *testing.T, dir string) {
-	if err := os.Rename(dir, dir+".saved"); err != nil {
+// A directory at the snapshot path prevents replacement without touching the
+// parent directory, which contains open lock files on Windows.
+func blockSnapshot(t *testing.T, g *gvTest) {
+	paths, err := filepath.Glob(profileFile(g, "vault_*.enc.json"))
+	if err != nil || len(paths) != 1 {
+		t.Errorf("expected one snapshot, got %v (%v)", paths, err)
+		return
+	}
+	if err := os.Remove(paths[0]); err != nil {
 		t.Error(err)
 		return
 	}
-	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+	if err := os.Mkdir(paths[0], 0o700); err != nil {
 		t.Error(err)
 	}
 }
@@ -392,8 +397,7 @@ func TestImportReportsItemsTheLocalCopyMissed(t *testing.T) {
 		`{"id":"src-1","type":2,"name":"kept","archivedDate":"2026-01-01T00:00:00.000Z","secureNote":{"type":0}}]}`), 0o600)
 	// The server takes the item; then the profile directory refuses the
 	// local copy's update.
-	dir := filepath.Dir(profileFile(g, "profile.json"))
-	g.srv.Configure(func(c *fakeserver.Config) { c.OnWrite = func() { blockProfileDirectory(t, dir) } })
+	g.srv.Configure(func(c *fakeserver.Config) { c.OnWrite = func() { blockSnapshot(t, g) } })
 	r := g.run("import", "bitwardenjson", file)
 	if r.code != 1 || !strings.Contains(r.err, "src-1: created as ") || !strings.Contains(r.err, "archiving it again was skipped") {
 		t.Fatalf("import = %+v", r)
@@ -409,12 +413,11 @@ func TestImportReportsAnArchiveTheLocalCopyMissed(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "in.json")
 	_ = os.WriteFile(file, []byte(`{"encrypted":false,"folders":[],"items":[`+
 		`{"id":"src-1","type":2,"name":"kept","archivedDate":"2026-01-01T00:00:00.000Z","secureNote":{"type":0}}]}`), 0o600)
-	dir := filepath.Dir(profileFile(g, "profile.json"))
 	writes := 0
 	g.srv.Configure(func(c *fakeserver.Config) {
 		c.OnWrite = func() {
 			if writes++; writes == 2 {
-				blockProfileDirectory(t, dir)
+				blockSnapshot(t, g)
 			}
 		}
 	})
