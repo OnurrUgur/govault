@@ -35,7 +35,7 @@ type ServiceConfig struct {
 	DeviceType        int
 	HTTPClient        *http.Client
 	NewRealtimeClient func(serverURL string) (realtime.Client, error)
-	OnStatusChange    func(LockStatus)
+	OnStatusChange    func(LockStatus, uint64)
 	OnVaultUpdated    func()
 	// Tokens, when set, supplies access tokens instead of the refresh
 	// token kept in Secrets, for a client that manages its own sign-in,
@@ -265,9 +265,10 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) error {
 	s.applyDataLocked(data)
 	committed = true
 	s.status = StatusUnlocked
+	gen = s.sessionGen
 	s.mu.Unlock()
 
-	s.notifyStatus(StatusUnlocked)
+	s.notifyStatus(StatusUnlocked, gen)
 	s.notifyUpdated()
 	return nil
 }
@@ -394,7 +395,7 @@ func (s *Service) LoginSSO(ctx context.Context, req SSOLoginRequest) error {
 	// caller drives the transition to the unlock screen without triggering
 	// the production shell's "left unlocked" revocation handler.
 	if prevStatus == StatusUnlocked {
-		s.notifyStatus(StatusLocked)
+		s.notifyStatus(StatusLocked, gen+1)
 	}
 	return nil
 }
@@ -410,16 +411,11 @@ func (s *Service) commitSSODurable(gen uint64, client *api.Client, accountID, se
 	}
 	// Positively read existing durable state (or confirm not-found) before
 	// writing anything, so rollback can never delete data it failed to read.
-	prevSnap, prevSnapErr := s.cfg.Store.LoadSnapshot(accountID)
-	var hadPrevSnap bool
-	switch {
-	case prevSnapErr == nil && prevSnap != nil:
-		hadPrevSnap = true
-	case errors.Is(prevSnapErr, store.ErrSnapshotNotFound):
-		hadPrevSnap = false
-	default:
-		return StatusLoggedOut, prevSnapErr
+	prevSnap, err := s.previousSnapshot(snap)
+	if err != nil {
+		return StatusLoggedOut, err
 	}
+	hadPrevSnap := prevSnap != nil
 	restoreSnap := func() error {
 		if hadPrevSnap {
 			return s.cfg.Store.SaveSnapshot(prevSnap)
@@ -461,7 +457,7 @@ func (s *Service) commitSSODurable(gen uint64, client *api.Client, accountID, se
 			return StatusLoggedOut, err
 		}
 	}
-	if err := s.retainLocalUnlock(snap, gen); err != nil {
+	if err := s.retainLocalUnlock(snap, prevSnap, gen); err != nil {
 		return StatusLoggedOut, err
 	}
 	if err := s.cfg.Store.SaveSnapshot(snap); err != nil {
@@ -622,18 +618,23 @@ func (s *Service) Account() Account {
 // record each sign-in keeps in the secret store, or "" when there is none
 // (such as after an upgrade from a version that kept no record).
 func (s *Service) TrustedServerURL(accountID string) string {
+	url, _ := s.signInServer(accountID)
+	return url
+}
+
+func (s *Service) signInServer(accountID string) (string, error) {
 	if s.cfg.Secrets == nil || accountID == "" {
-		return ""
+		return "", nil
 	}
 	raw, ok, err := s.cfg.Secrets.Get(signInRecordPrefix + accountID)
 	if err != nil || !ok {
-		return ""
+		return "", err
 	}
 	var rec signInRecord
 	if json.Unmarshal([]byte(raw), &rec) != nil || rec.AccountID != accountID || serverOrigin(rec.ServerURL) == "" {
-		return ""
+		return "", errors.New("invalid sign-in record")
 	}
-	return rec.ServerURL
+	return rec.ServerURL, nil
 }
 
 const signInRecordPrefix = "signin:"
@@ -771,11 +772,36 @@ func (s *Service) unlockSnapshot(userKey *crypto.SymmetricKey, gen uint64, snap 
 	s.userKey = ownedKey
 	s.applyDataLocked(data)
 	s.status = StatusUnlocked
+	gen = s.sessionGen
 	s.mu.Unlock()
 
-	s.notifyStatus(StatusUnlocked)
+	s.notifyStatus(StatusUnlocked, gen)
 	s.notifyUpdated()
 	return nil
+}
+
+// SetAccountBiometric binds a delayed desktop credential change to its initiating session.
+func (s *Service) SetAccountBiometric(id string, attempt uint64, enable bool) error {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.status != StatusUnlocked || s.sessionGen != attempt || id != s.accountID {
+		return ErrLocked
+	}
+	if s.cfg.Secrets == nil {
+		return ErrInvalidSecretStore
+	}
+	if !enable {
+		return s.cfg.Secrets.Delete(userKeyPrefix + id)
+	}
+	raw := s.userKey.Bytes()
+	defer clear(raw[:])
+	if session, ok := s.cfg.Secrets.(store.SessionUserKeys); ok {
+		session.SetUserKey(id, raw[:])
+		return nil
+	}
+	return s.cfg.Secrets.Set(userKeyPrefix+id, base64.StdEncoding.EncodeToString(raw[:]))
 }
 
 func (s *Service) EnableBiometricUnlock(secrets store.SecretStore) error {
@@ -856,9 +882,74 @@ func (s *Service) Lock() {
 		}
 		nextStatus = s.status
 	}
+	gen := s.sessionGen
 	s.mu.Unlock()
 
-	s.notifyStatus(nextStatus)
+	s.notifyStatus(nextStatus, gen)
+}
+
+// SwitchAccount installs only the requested saved snapshot. A failed switch never ends the active session.
+func (s *Service) SwitchAccount(accountID string) (*SnapshotMeta, error) {
+	s.persistMu.Lock()
+	snap, err := s.cfg.Store.LoadSnapshot(accountID)
+	if err == nil && (snap == nil || snap.AccountID != accountID || snap.SchemaVersion != store.CurrentSchemaVersion) {
+		err = store.ErrInvalidSnapshot
+	}
+	if err != nil {
+		s.persistMu.Unlock()
+		return nil, err
+	}
+	s.mu.Lock()
+	// A logout still deleting its account's keys clears the service when
+	// it finishes, which would take the account switched to with it.
+	if s.logoutCleanup != nil {
+		s.mu.Unlock()
+		s.persistMu.Unlock()
+		return nil, ErrLocked
+	}
+	s.clearSessionEnrollmentLocked()
+	wasUnlocked := s.status == StatusUnlocked
+	s.endSessionLocked()
+	s.stopRealtimeLocked()
+	if s.userKey != nil {
+		s.userKey.Zero()
+		s.userKey = nil
+	}
+	s.clearDataLocked()
+	s.accountID = accountID
+	s.snapshot = snap
+	s.apiClient = nil
+	s.localOnly = false
+	s.status = StatusLocked
+	gen := s.sessionGen
+	s.mu.Unlock()
+	s.persistMu.Unlock()
+
+	if wasUnlocked {
+		s.notifyStatus(StatusLocked, gen)
+	}
+	kdf := snap.KDF
+	return &SnapshotMeta{AccountID: accountID, Email: snap.Email, ServerURL: snap.ServerURL, KDF: &kdf, LastSyncAt: snap.LastSyncAt}, nil
+}
+
+type SnapshotMeta struct {
+	AccountID, Email, ServerURL string
+	KDF                         *crypto.KDFConfig
+	LastSyncAt                  time.Time
+}
+
+func (s *Service) ClearSessionEnrollment() {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.clearSessionEnrollmentLocked()
+}
+
+func (s *Service) clearSessionEnrollmentLocked() {
+	if s.snapshot != nil {
+		s.sessionRing.Delete(localUnlockServiceName, enrollmentSlot(s.snapshot))
+	}
 }
 
 func (s *Service) SyncNow(ctx context.Context) error {
@@ -1629,9 +1720,9 @@ func (s *Service) stopRealtimeLocked() {
 	}
 }
 
-func (s *Service) notifyStatus(st LockStatus) {
+func (s *Service) notifyStatus(st LockStatus, gen uint64) {
 	if s.cfg.OnStatusChange != nil {
-		s.cfg.OnStatusChange(st)
+		s.cfg.OnStatusChange(st, gen)
 	}
 }
 

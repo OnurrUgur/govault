@@ -72,9 +72,10 @@ func (s *Service) logout(secrets store.SecretStore, gen uint64, requireSession b
 		status = StatusLoggedOut
 	}
 	s.status = status
+	gen = s.sessionGen
 	s.mu.Unlock()
 
-	s.notifyStatus(status)
+	s.notifyStatus(status, gen)
 	if accountID == "" {
 		return nil
 	}
@@ -86,12 +87,13 @@ func (s *Service) logout(secrets store.SecretStore, gen uint64, requireSession b
 		s.accountID = ""
 		s.status = StatusLoggedOut
 	}
+	gen = s.sessionGen
 	s.logoutCleanup = nil
 	close(cleanup)
 	s.mu.Unlock()
 
 	if accountErr == nil {
-		s.notifyStatus(StatusLoggedOut)
+		s.notifyStatus(StatusLoggedOut, gen)
 	}
 	return accountErr
 }

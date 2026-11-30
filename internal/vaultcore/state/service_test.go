@@ -818,7 +818,7 @@ func TestService_RealtimeSyncAndLogout(t *testing.T) {
 		OnVaultUpdated: func() {
 			updatedCh <- struct{}{}
 		},
-		OnStatusChange: func(st LockStatus) {
+		OnStatusChange: func(st LockStatus, _ uint64) {
 			statusCh <- st
 		},
 	})

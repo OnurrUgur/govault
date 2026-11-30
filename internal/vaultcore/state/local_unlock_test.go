@@ -57,6 +57,62 @@ func TestFreshLoginRetiresOrphanedSlot(t *testing.T) {
 	}
 }
 
+func TestAccountDepartureLocalUnlock(t *testing.T) {
+	ctx := context.Background()
+	cfg, svc, a := localUnlockFixture(t, keyring.NewMemory())
+	pin := []byte("654321")
+	b := newVaultTestEnv(t)
+	if err := svc.SetLocalUnlockPassword(ctx, a.password, pin, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Login(ctx, localUnlockLogin(b)); !errors.Is(err, ErrDifferentAccount) {
+		t.Fatalf("collision: %v", err)
+	}
+	b.profileID = "acct-b"
+	svc.Lock()
+	svc.ClearSessionEnrollment()
+	if err := svc.Login(ctx, localUnlockLogin(b)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SwitchAccount(cfg.AccountID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.UnlockWithLocalCredential(ctx, pin); err != nil {
+		t.Fatalf("lost A's persistent enrollment: %v", err)
+	}
+	if err := svc.SetLocalUnlockPassword(ctx, a.password, pin, false); err != nil {
+		t.Fatal(err)
+	}
+	attempt := svc.AuthAttempt()
+	if _, err := svc.SwitchAccount("absent"); err == nil || svc.AuthAttempt() != attempt || svc.Status() != StatusUnlocked {
+		t.Fatal("failed switch changed session")
+	}
+	svc.Lock()
+	if err := svc.UnlockWithLocalCredential(ctx, pin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SwitchAccount(b.profileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SwitchAccount(cfg.AccountID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.UnlockWithLocalCredential(ctx, pin); !errors.Is(err, ErrLocalUnlockUnavailable) {
+		t.Fatalf("session enrollment survived switch: %v", err)
+	}
+	if err := svc.UnlockWithPassword(ctx, a.password); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetLocalUnlockPassword(ctx, a.password, pin, false); err != nil {
+		t.Fatal(err)
+	}
+	svc.Lock()
+	svc.ClearSessionEnrollment()
+	if err := svc.UnlockWithLocalCredential(ctx, pin); !errors.Is(err, ErrLocalUnlockUnavailable) {
+		t.Fatalf("session enrollment survived add: %v", err)
+	}
+}
+
 func TestLocalUnlockLifecycle(t *testing.T) {
 	ctx := context.Background()
 	ring := keyring.NewMemory()

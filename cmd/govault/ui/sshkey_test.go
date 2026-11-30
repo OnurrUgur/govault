@@ -44,6 +44,42 @@ func (h *fakeAgentHost) state() (bool, []sshagent.Key) {
 	return h.running, h.keys
 }
 
+type parkedAgent struct{ fakeAgentHost }
+
+func (*parkedAgent) Lock() {} // Follow-vault-lock keeps public identities parked.
+
+func TestAccountDepartureClearsParkedSSH(t *testing.T) {
+	for _, action := range []string{"add", "switch"} {
+		t.Run(action, func(t *testing.T) {
+			svc := newMockVaultService(state.StatusLocked)
+			host := &parkedAgent{}
+			app, m, _ := startSecurityApp(t, svc, PlatformHooks{SSHAgent: host, SwitchAccount: func(id string) (*AccountSnapshotMeta, error) { return &AccountSnapshotMeta{AccountID: id}, nil }})
+			app.Post(func() {
+				host.SetKeys([]sshagent.Key{{}}, true)
+				result := make(chan bool, 1)
+				m.sshApproval.Set(&sshApproval{result: result})
+				if action == "switch" {
+					m.SwitchAccount("B")
+				} else {
+					m.AddAccount()
+				}
+				select {
+				case approved := <-result:
+					if approved {
+						t.Error("approved old request")
+					}
+				default:
+					t.Error("did not reject request")
+				}
+				if _, keys := host.state(); len(keys) != 0 {
+					t.Error("retained parked identities")
+				}
+			})
+			app.Settle()
+		})
+	}
+}
+
 func TestSSHAgentServesEligibleKeysWhileUnlocked(t *testing.T) {
 	svc := newMockVaultService(state.StatusUnlocked)
 	key, err := gen.GenerateEd25519SSHKey("deploy")

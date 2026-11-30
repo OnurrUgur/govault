@@ -3,14 +3,15 @@ package main
 import (
 	"context"
 	_ "embed"
-	"github.com/txchen/govault/cmd/govault/clitool"
 	"path/filepath"
 	"runtime"
-	"sync"
+
+	"github.com/txchen/govault/cmd/govault/clitool"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/updater"
+
 	"github.com/txchen/govault/cmd/govault/locales"
 	govaultui "github.com/txchen/govault/cmd/govault/ui"
 	"github.com/txchen/govault/internal/vaultcore/keyring"
@@ -47,9 +48,6 @@ type DesktopShell struct {
 	tray        trayIcon
 	// newTray adds the tray icon; tests record it instead.
 	newTray func(cx *core.Scope, opts desktop.TrayOptions) trayIcon
-
-	rtMu      sync.Mutex
-	rtRunning bool
 }
 
 func NewDesktopShell(app *core.Scope, demoMode bool) *DesktopShell {
@@ -97,7 +95,10 @@ func NewDesktopShell(app *core.Scope, demoMode bool) *DesktopShell {
 		DeviceID:         initialPrefs.DeviceID,
 		DeviceName:       "GoVault Desktop",
 		DeviceType:       deviceTypeForOS(),
-		OnStatusChange: func(st state.LockStatus) {
+		OnStatusChange: func(st state.LockStatus, attempt uint64) {
+			if shell.service.AuthAttempt() != attempt {
+				return
+			}
 			if st != state.StatusUnlocked {
 				if m := shell.model; m != nil {
 					m.RevokePending()
@@ -109,20 +110,25 @@ func NewDesktopShell(app *core.Scope, demoMode bool) *DesktopShell {
 				}
 			}
 			app.Post(func() {
-				if shell.model == nil || shell.service.Status() != st {
+				if shell.model == nil || shell.service.Status() != st || shell.service.AuthAttempt() != attempt {
 					return
 				}
 				if st != state.StatusUnlocked {
-					shell.model.ServiceLeftUnlocked(st)
+					if shell.model.LockState.Get() != st {
+						shell.model.ServiceLeftUnlocked(st)
+					}
 					return
 				}
-				shell.model.LockState.Set(st)
-				shell.startRealtimeAsync()
+				if !shell.model.AddingAccount.Get() {
+					shell.model.LockState.Set(st)
+				}
+				_ = shell.service.StartRealtime(context.Background())
 			})
 		},
 		OnVaultUpdated: func() {
+			attempt := shell.service.AuthAttempt()
 			app.Post(func() {
-				if shell.model != nil && shell.model.LockState.Get() == state.StatusUnlocked {
+				if shell.model != nil && shell.service.AuthAttempt() == attempt && shell.model.LockState.Get() == state.StatusUnlocked {
 					shell.model.RefreshVaultData()
 				}
 			})
@@ -143,20 +149,22 @@ func NewDesktopShell(app *core.Scope, demoMode bool) *DesktopShell {
 				return svc.EnrollUserKey(id, attempt, func(raw []byte, commit func(func() error) error) error { return h.enroll(id, raw, reason, commit) })
 			}
 			hooks.UnlockHello = h.unlock
+			hooks.HasPersistentHello = h.hasReceipt
 		}
 		hooks.SessionKeyAvailable = session.Has
 		hooks.ClearSessionKey = session.Clear
 	}
-	hooks.DiscoverSnapshot = func(preferred string) *govaultui.AccountSnapshotMeta {
-		return DiscoverAccountSnapshot(dataDir, preferred)
-	}
+	hooks.ListAccounts = func() []govaultui.AccountSnapshotMeta { return ListAccountSnapshots(dataDir) }
+	hooks.SwitchAccount = svc.SwitchAccount
+	hooks.ClearSessionEnrollment = svc.ClearSessionEnrollment
+	hooks.SetAccountBiometric = svc.SetAccountBiometric
 	hooks.VerifyMasterPassword = func(accountID string, password []byte) error {
 		return VerifyMasterPasswordOffline(dataDir, accountID, password)
 	}
 
 	shell.model = govaultui.NewAppModel(app, svc, hooks)
 	if meta != nil {
-		shell.model.SyncAccountMetaFromSnapshot()
+		shell.model.ApplySnapshotMeta(meta)
 	}
 	if session != nil && session.hello != nil && accountID != "" && session.hello.hasReceipt(accountID) {
 		shell.model.UpdatePrefs(func(p govaultui.UserPrefs) govaultui.UserPrefs {
@@ -209,7 +217,12 @@ func (s *DesktopShell) finishSetup() {
 	shell := s
 	clip := s.clipboard
 
-	installApplicationMenu(app, runtime.GOOS, func() { updater.Check(app) })
+	// The menu bar lists the accounts again when another one is shown.
+	accountID := core.NewMemo(app, func() string { return shell.model.Prefs.Get().AccountID })
+	installApplicationMenu(app, runtime.GOOS, func() { updater.Check(app) }, func() []desktop.MenuItem {
+		accountID.Get()
+		return core.Untracked(app, shell.accountMenu)
+	})
 
 	p := shell.model.Prefs.Get()
 	if runtime.GOOS == "darwin" && p.HideDockIcon && p.ShowTrayIcon {
@@ -252,23 +265,6 @@ func (s *DesktopShell) finishSetup() {
 	}
 }
 
-func (s *DesktopShell) startRealtimeAsync() {
-	s.rtMu.Lock()
-	if s.rtRunning {
-		s.rtMu.Unlock()
-		return
-	}
-	s.rtRunning = true
-	s.rtMu.Unlock()
-
-	go func() {
-		_ = s.service.StartRealtime(context.Background())
-		s.rtMu.Lock()
-		s.rtRunning = false
-		s.rtMu.Unlock()
-	}()
-}
-
 func (s *DesktopShell) trayMenu() []desktop.MenuItem {
 	unlocked := s.model.LockState.Get() == state.StatusUnlocked
 	offline := s.model.SyncState.Get() == govaultui.SyncOffline
@@ -289,10 +285,26 @@ func (s *DesktopShell) trayMenu() []desktop.MenuItem {
 			OnSelect: s.model.Lock,
 		})
 	}
+	if accounts := s.accountMenu(); accounts != nil {
+		items = append(items, desktop.MenuItem{Label: msgs.Account(), Items: accounts})
+	}
 	items = append(items,
 		desktop.MenuItem{Separator: true},
 		desktop.MenuItem{Label: msgs.QuitGoVault(), OnSelect: s.scope.Quit},
 	)
+	return items
+}
+
+func (s *DesktopShell) accountMenu() []desktop.MenuItem {
+	items := s.model.AccountMenuItems()
+	for i := range items {
+		if selected := items[i].OnSelect; selected != nil {
+			items[i].OnSelect = func() {
+				s.OpenMainWindow()
+				selected()
+			}
+		}
+	}
 	return items
 }
 

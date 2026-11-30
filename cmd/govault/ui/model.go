@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"runtime"
 	"slices"
@@ -66,14 +67,9 @@ type UserPrefs struct {
 	Language string `json:"language,omitempty"`
 	// Appearance is "light" or "dark" as chosen in Settings, "" the
 	// system's.
-	Appearance            string                `json:"appearance,omitempty"`
-	PersistentHello       bool                  `json:"persistentHello,omitempty"`
-	BiometricEnabled      bool                  `json:"biometricEnabled"`
-	AutoPromptBiometric   bool                  `json:"autoPromptBiometric"`
-	AutoLockMinutes       int                   `json:"autoLockMinutes"`
+	Appearance string `json:"appearance,omitempty"`
+	AccountPrefs
 	LockOnSleep           bool                  `json:"lockOnSleep"`
-	SSHAgentEnabled       bool                  `json:"sshAgentEnabled"`
-	SSHAgentFollowVault   bool                  `json:"sshAgentFollowVault,omitempty"`
 	ShowFavicons          *bool                 `json:"showFavicons,omitempty"`
 	ClipboardClearSeconds int                   `json:"clipboardClearSeconds"`
 	LaunchAtLogin         bool                  `json:"launchAtLogin"`
@@ -90,13 +86,22 @@ type UserPrefs struct {
 	PassphraseOpts        gen.PassphraseOptions `json:"passphraseOpts"`
 	MainWindow            *WindowState          `json:"mainWindow,omitempty"`
 	// ListSort orders the vault list; "" keeps the default order.
-	ListSort ListSort `json:"listSort,omitempty"`
+	ListSort      ListSort                `json:"listSort,omitempty"`
+	OtherAccounts map[string]AccountPrefs `json:"otherAccounts,omitempty"`
+}
+
+type AccountPrefs struct {
+	BiometricEnabled    bool `json:"biometricEnabled"`
+	PersistentHello     bool `json:"persistentHello,omitempty"`
+	AutoPromptBiometric bool `json:"autoPromptBiometric"`
+	AutoLockMinutes     int  `json:"autoLockMinutes"`
+	SSHAgentEnabled     bool `json:"sshAgentEnabled"`
+	SSHAgentFollowVault bool `json:"sshAgentFollowVault,omitempty"`
 }
 
 func DefaultUserPrefs() UserPrefs {
 	return UserPrefs{
-		AutoPromptBiometric:   false,
-		AutoLockMinutes:       15,
+		AccountPrefs:          AccountPrefs{AutoLockMinutes: 15},
 		LockOnSleep:           true,
 		ClipboardClearSeconds: 30,
 		ShowTrayIcon:          true,
@@ -144,13 +149,7 @@ const (
 	MinDetailWidth      float32 = 380
 )
 
-type AccountSnapshotMeta struct {
-	AccountID  string
-	ServerURL  string
-	Email      string
-	KDF        *crypto.KDFConfig
-	LastSyncAt time.Time
-}
+type AccountSnapshotMeta = state.SnapshotMeta
 
 type PlatformHooks struct {
 	Secrets              store.SecretStore
@@ -165,6 +164,12 @@ type PlatformHooks struct {
 	SleepLockSupported   bool
 	Favicons             *FaviconStore
 	DiscoverSnapshot     func(preferredAccountID string) *AccountSnapshotMeta
+	// ListAccounts and SwitchAccount offer the accounts with a vault on
+	// this device; nil hides the account switcher.
+	ListAccounts           func() []AccountSnapshotMeta
+	SwitchAccount          func(accountID string) (*AccountSnapshotMeta, error)
+	ClearSessionEnrollment func()
+	SetAccountBiometric    func(string, uint64, bool) error
 	// VerifyMasterPassword checks password against accountID's vault. It
 	// runs on a worker, so it takes the account as an argument rather than
 	// reading app state.
@@ -177,6 +182,7 @@ type PlatformHooks struct {
 	BiometricHardwareBound func(accountID string) bool
 	EnrollHello            func(string, uint64, string) error
 	UnlockHello            func(string, string) ([]byte, error)
+	HasPersistentHello     func(accountID string) bool
 	SessionKeyAvailable    func(string) bool
 	ClearSessionKey        func()
 	// ChooseSavePath asks where to save a file without creating or changing
@@ -415,6 +421,11 @@ type AppModel struct {
 	CredentialsNotSaved *core.Signal[bool]
 	// ReSignIn shows the sign-in form over a locked vault.
 	ReSignIn *core.Signal[bool]
+	// AddingAccount makes that form sign in to any account, not only the
+	// locked one.
+	AddingAccount    *core.Signal[bool]
+	addFromAccountID string
+	savedAccounts    *core.Signal[[]AccountSnapshotMeta]
 	// ReSignInServer is the trusted server Sign In Again signs in to, or ""
 	// when the user must enter it.
 	ReSignInServer *core.Signal[string]
@@ -637,6 +648,7 @@ func NewAppModel(app *core.Scope, coreSvc state.VaultService, hooks PlatformHook
 	m := &AppModel{
 		Scope:               app,
 		Core:                coreSvc,
+		savedAccounts:       core.NewSignalFunc(app, []AccountSnapshotMeta(nil), nil),
 		Hooks:               hooks,
 		Prefs:               prefs,
 		RecordingShortcut:   core.NewSignal(app, false),
@@ -646,6 +658,7 @@ func NewAppModel(app *core.Scope, coreSvc state.VaultService, hooks PlatformHook
 		LocalOnly:           core.NewSignal(app, false),
 		CredentialsNotSaved: core.NewSignal(app, false),
 		ReSignIn:            core.NewSignal(app, false),
+		AddingAccount:       core.NewSignal(app, false),
 		ReSignInServer:      core.NewSignal(app, ""),
 		LastSync:            core.NewSignal(app, time.Time{}),
 		Route:               core.NewSignal(app, RouteVault),
@@ -802,6 +815,7 @@ func NewAppModel(app *core.Scope, coreSvc state.VaultService, hooks PlatformHook
 		m.RefreshVaultData()
 	}
 
+	m.refreshAccounts()
 	return m
 }
 
@@ -921,6 +935,24 @@ func (m *AppModel) UpdatePrefs(fn func(p UserPrefs) UserPrefs) {
 		if next.AccountID != old.AccountID || next.ListSort != old.ListSort {
 			m.preSearchOffset = core.Point{}
 		}
+		if next.AccountID != old.AccountID {
+			next.OtherAccounts = maps.Clone(old.OtherAccounts)
+			p, ok := next.OtherAccounts[next.AccountID]
+			if !ok {
+				p = DefaultUserPrefs().AccountPrefs
+				if old.AccountID == "" && next.AccountID != "" {
+					p = next.AccountPrefs
+				}
+			}
+			delete(next.OtherAccounts, next.AccountID)
+			if old.AccountID != "" && next.AccountID != "" {
+				if next.OtherAccounts == nil {
+					next.OtherAccounts = make(map[string]AccountPrefs)
+				}
+				next.OtherAccounts[old.AccountID] = old.AccountPrefs
+			}
+			next.AccountPrefs = p
+		}
 		if m.Hooks.ClearSessionKey != nil && next.AccountID != old.AccountID {
 			m.helloChange++
 			if old.PersistentHello && m.LockBusy.Get() {
@@ -931,8 +963,9 @@ func (m *AppModel) UpdatePrefs(fn func(p UserPrefs) UserPrefs) {
 				m.LockBusy.Set(false)
 			}
 			m.Hooks.ClearSessionKey()
-			next.PersistentHello = false
-			next.BiometricEnabled = false
+			hasHello := next.AccountID != "" && m.Hooks.HasPersistentHello != nil && m.Hooks.HasPersistentHello(next.AccountID)
+			next.BiometricEnabled = hasHello || (!next.PersistentHello && next.BiometricEnabled)
+			next.PersistentHello = hasHello
 		}
 		return next
 	})
@@ -953,9 +986,14 @@ func (m *AppModel) RefreshBiometricProtection() {
 		m.BiometricHardware.Set(false)
 		return
 	}
+	attempt := m.Core.AuthAttempt()
 	go func() {
 		bound := check(accountID)
-		m.Scope.Post(func() { m.BiometricHardware.Set(bound) })
+		m.Scope.Post(func() {
+			if m.Core.AuthAttempt() == attempt && accountID == m.Prefs.Get().AccountID && m.Prefs.Get().BiometricEnabled {
+				m.BiometricHardware.Set(bound)
+			}
+		})
 	}()
 }
 
@@ -1014,15 +1052,44 @@ func (m *AppModel) ReleaseSecureInput() {
 
 var settleSecureInput = func() {}
 
-func (m *AppModel) SyncAccountMetaFromSnapshot() {
-	if m.Hooks.DiscoverSnapshot == nil {
-		return
+// PreferredSnapshot selects the saved account, falling back to the newest valid file.
+func PreferredSnapshot(accounts []AccountSnapshotMeta, id string) *AccountSnapshotMeta {
+	for i := range accounts {
+		if accounts[i].AccountID == id {
+			return &accounts[i]
+		}
 	}
-	meta := m.Hooks.DiscoverSnapshot(m.Prefs.Get().AccountID)
+	if len(accounts) == 0 {
+		return nil
+	}
+	return &accounts[0]
+}
+
+func (m *AppModel) SyncAccountMetaFromSnapshot() {
+	id := m.Prefs.Get().AccountID
+	var meta *AccountSnapshotMeta
+	if m.Hooks.ListAccounts != nil {
+		m.refreshAccounts()
+		meta = PreferredSnapshot(m.Accounts(), id)
+		if id != "" && meta != nil && meta.AccountID != id {
+			return
+		}
+	} else if m.Hooks.DiscoverSnapshot != nil {
+		meta = m.Hooks.DiscoverSnapshot(id)
+	}
+	m.ApplySnapshotMeta(meta)
+}
+
+func (m *AppModel) ApplySnapshotMeta(meta *AccountSnapshotMeta) {
 	if meta == nil {
 		return
 	}
 	m.UpdatePrefs(func(p UserPrefs) UserPrefs {
+		// Another account's vault, as after a logout: its server comes from
+		// its trusted sign-in record, never from the editable snapshot.
+		if trusted := m.Core.TrustedServerURL(meta.AccountID); meta.AccountID != p.AccountID && (trusted != "" || p.AccountID != "") {
+			p.ServerURL = strings.TrimRight(trusted, "/")
+		}
 		p.AccountID = meta.AccountID
 		if meta.Email != "" {
 			p.Email = meta.Email
@@ -1061,7 +1128,7 @@ func (p *TwoFactorPrompt) Has(provider api.TwoFactorProvider) bool {
 func (m *AppModel) ssoLoginTarget() (serverURL, email string, sameAccount *state.Account, ok bool) {
 	serverURL = strings.TrimSpace(m.LoginServer.Get())
 	email = strings.TrimSpace(m.LoginEmail.Get())
-	if m.CanReturnToUnlock() {
+	if m.signInPinned() {
 		acct := m.Core.Account()
 		if trusted := m.ReSignInServer.Get(); trusted != "" {
 			serverURL = trusted
@@ -1318,6 +1385,7 @@ func (m *AppModel) reconcileCommittedLockedSSO(serverURL string) {
 	})
 	m.SyncAccountMetaFromSnapshot()
 	m.ReSignIn.Set(false)
+	m.AddingAccount.Set(false)
 	m.LockState.Set(state.StatusLocked)
 }
 
@@ -1326,6 +1394,7 @@ func (m *AppModel) finishSSOLogin(serverURL string) {
 	m.pendingSSO = nil
 	m.SSOWaiting.Set(false)
 	m.ReSignIn.Set(false)
+	m.AddingAccount.Set(false)
 	m.LoginPassword.Set("")
 	m.TwoFactor.Set(nil)
 	m.NewDevice.Set(nil)
@@ -1359,7 +1428,7 @@ func (m *AppModel) loginRequest() (state.LoginRequest, bool) {
 		ServerURL: strings.TrimSpace(m.LoginServer.Get()),
 		Email:     strings.TrimSpace(m.LoginEmail.Get()),
 	}
-	if m.CanReturnToUnlock() {
+	if m.signInPinned() {
 		// Sign In Again renews the vault on this device: its account only,
 		// at its trusted server when one is recorded.
 		acct := m.Core.Account()
@@ -1733,6 +1802,7 @@ func (m *AppModel) SignInAgain() {
 	acct := m.Core.Account()
 	trusted := m.Core.TrustedServerURL(acct.ID)
 	m.ReSignIn.Set(true)
+	m.AddingAccount.Set(false)
 	m.Lock()
 	// Only the trusted sign-in record says where to sign in. Without one
 	// the user enters the server; the editable snapshot never fills it.
@@ -1745,7 +1815,7 @@ func (m *AppModel) SignInAgain() {
 // CanReturnToUnlock reports a sign-in form shown over a locked local vault,
 // not a first sign-in.
 func (m *AppModel) CanReturnToUnlock() bool {
-	return m.ReSignIn.Get() && m.LockState.Get() == state.StatusLocked
+	return m.ReSignIn.Get() && (m.AddingAccount.Get() || m.LockState.Get() == state.StatusLocked)
 }
 
 // BackToUnlock leaves the sign-in form for the lock screen, ending a
@@ -1754,9 +1824,15 @@ func (m *AppModel) BackToUnlock() {
 	if !m.CanReturnToUnlock() {
 		return
 	}
+	m.signInViewGen++
 	m.Core.RevokeAuthAttempts()
 	m.RevokePending()
 	m.abortSSOUI()
+	if m.AddingAccount.Get() && m.addFromAccountID != "" {
+		m.refreshAccounts()
+		m.switchToAccount(m.addFromAccountID)
+		return
+	}
 	m.LoginBusy.Set(false)
 	m.LoginPassword.Set("")
 	m.LoginError.Set("")
@@ -1764,11 +1840,18 @@ func (m *AppModel) BackToUnlock() {
 	m.NewDevice.Set(nil)
 	m.TwoFactorCode.Set("")
 	m.ReSignIn.Set(false)
+	m.AddingAccount.Set(false)
 	m.ReleaseSecureInput()
+}
+
+// signInPinned reports Sign In Again, which renews the locked account only.
+func (m *AppModel) signInPinned() bool {
+	return m.CanReturnToUnlock() && !m.AddingAccount.Get()
 }
 
 func (m *AppModel) finishLogin(serverURL, email string) {
 	m.ReSignIn.Set(false)
+	m.AddingAccount.Set(false)
 	m.LoginPassword.Set("")
 	m.TwoFactor.Set(nil)
 	m.NewDevice.Set(nil)
@@ -1984,6 +2067,17 @@ func (m *AppModel) UnlockWithBiometric(cx *core.Scope) {
 }
 
 func (m *AppModel) ToggleBiometric(cx *core.Scope, enable bool) {
+	id, attempt := m.Prefs.Get().AccountID, m.Core.AuthAttempt()
+	current := func() bool { return id == m.Prefs.Get().AccountID && attempt == m.Core.AuthAttempt() }
+	set := func(enabled bool) error {
+		if m.Hooks.SetAccountBiometric != nil {
+			return m.Hooks.SetAccountBiometric(id, attempt, enabled)
+		}
+		if enabled {
+			return m.Core.EnableBiometricUnlock(m.Hooks.Secrets)
+		}
+		return m.Core.DisableBiometricUnlock(m.Hooks.Secrets)
+	}
 	if m.Hooks.Secrets == nil {
 		m.ShowToast(ui.ToastError, locales.KeychainUnavailable(m.Scope), locales.KeychainUnavailableDetail(m.Scope))
 		return
@@ -1992,7 +2086,7 @@ func (m *AppModel) ToggleBiometric(cx *core.Scope, enable bool) {
 		if !enable {
 			m.helloChange++
 			if m.Hooks.EnrollHello != nil {
-				if err := m.Core.DisableBiometricUnlock(m.Hooks.Secrets); err != nil {
+				if err := set(false); err != nil {
 					m.ShowToast(ui.ToastError, locales.BiometricDisableFailed(m.Scope), m.errorText(err))
 					return
 				}
@@ -2003,13 +2097,16 @@ func (m *AppModel) ToggleBiometric(cx *core.Scope, enable bool) {
 		} else if m.CanUseBiometric() {
 			fallback := func() {
 				m.authenticate(cx, locales.BiometricEnableReason(m.Scope, m.BiometricLabel()), func(res core.BiometricResult) {
+					if !current() {
+						return
+					}
 					if res != core.BiometricSuccess {
 						if res != core.BiometricCancelled {
 							m.ShowToast(ui.ToastError, locales.BiometricEnableFailed(m.Scope), "")
 						}
 						return
 					}
-					if err := m.Core.EnableBiometricUnlock(m.Hooks.Secrets); err != nil {
+					if err := set(true); err != nil {
 						m.ShowToast(ui.ToastError, locales.BiometricEnableFailed(m.Scope), m.errorText(err))
 						return
 					}
@@ -2058,10 +2155,12 @@ func (m *AppModel) ToggleBiometric(cx *core.Scope, enable bool) {
 		return
 	}
 	if !enable {
-		secrets := m.Hooks.Secrets
 		go func() {
-			err := m.Core.DisableBiometricUnlock(secrets)
+			err := set(false)
 			m.Scope.Post(func() {
+				if !current() {
+					return
+				}
 				if err != nil {
 					m.ShowToast(ui.ToastError, locales.BiometricDisableFailed(m.Scope), m.errorText(err))
 					return
@@ -2080,10 +2179,12 @@ func (m *AppModel) ToggleBiometric(cx *core.Scope, enable bool) {
 		if res != core.BiometricSuccess {
 			return
 		}
-		secrets := m.Hooks.Secrets
 		go func() {
-			err := m.Core.EnableBiometricUnlock(secrets)
+			err := set(true)
 			m.Scope.Post(func() {
+				if !current() {
+					return
+				}
 				if err != nil {
 					m.ShowToast(ui.ToastError, locales.BiometricEnableFailed(m.Scope), m.errorText(err))
 					return
@@ -2110,7 +2211,7 @@ func (m *AppModel) Lock() {
 // on its own, such as a logout the server sent: the same cleanup as a
 // local lock, and for a logout the account-scoped settings too.
 func (m *AppModel) ServiceLeftUnlocked(st state.LockStatus) {
-	if st == state.StatusUnlocked {
+	if st == state.StatusUnlocked || (st == state.StatusLoggedOut && m.LockState.Get() == st && m.Prefs.Get().AccountID == "") {
 		return
 	}
 	m.RevokePending()
@@ -2118,16 +2219,26 @@ func (m *AppModel) ServiceLeftUnlocked(st state.LockStatus) {
 	m.LockState.Set(st)
 	if st == state.StatusLoggedOut {
 		m.forgetAccount()
+		m.refreshAccounts()
+		if len(m.Accounts()) > 0 {
+			m.switchToAccount(m.Accounts()[0].AccountID)
+		}
 	}
 }
 
 func (m *AppModel) forgetAccount() {
+	m.resetAccountUI()
+	m.clearAuthInputs()
+	m.ReSignIn.Set(false)
+	m.AddingAccount.Set(false)
+	m.NewDevice.Set(nil)
+	m.TwoFactor.Set(nil)
 	if f := m.Hooks.Favicons; f != nil {
 		_ = f.ClearAccount(m.Prefs.Get().AccountID)
 	}
-	m.resetFaviconMemory()
 	m.UpdatePrefs(func(p UserPrefs) UserPrefs {
 		p.AccountID = ""
+		p.KDF = nil
 		p.BiometricEnabled = false
 		return p
 	})
@@ -2246,11 +2357,16 @@ func (m *AppModel) Logout(cx *core.Scope) {
 		if m.Hooks.SSHAgent != nil {
 			m.Hooks.SSHAgent.Clear()
 		}
+		id := m.Prefs.Get().AccountID
 		secrets := m.Hooks.Secrets
 		ctx := state.WithAuthAttempt(context.Background(), m.Core.AuthAttempt())
 		go func() {
 			err := m.Core.Logout(ctx, secrets)
-			m.Scope.Post(func() { m.finishLogout(err) })
+			m.Scope.Post(func() {
+				if m.Prefs.Get().AccountID == id {
+					m.finishLogout(err)
+				}
+			})
 		}()
 	})
 }
@@ -2263,10 +2379,19 @@ func (m *AppModel) syncNow(silent, retryDeferred bool) {
 	if m.LockState.Get() != state.StatusUnlocked || m.SyncState.Get() == SyncInProgress {
 		return
 	}
+	attempt := m.Core.AuthAttempt()
+	ctx, cancel, err := m.Core.SessionContext(context.Background())
+	if err != nil {
+		return
+	}
 	m.SyncState.Set(SyncInProgress)
 	go func() {
-		err := m.Core.SyncNow(context.Background())
+		defer cancel()
+		err := m.Core.SyncNow(ctx)
 		m.Scope.Post(func() {
+			if attempt != m.Core.AuthAttempt() {
+				return
+			}
 			if m.LockState.Get() != state.StatusUnlocked {
 				m.SyncState.Set(SyncIdle)
 				return
@@ -2635,6 +2760,20 @@ func (m *AppModel) GuardDirty(cx *core.Scope, proceed func()) {
 		proceed()
 		return
 	}
+	m.confirmDirty(cx, func() {
+		m.EditMode.Set(false)
+		m.EditDraft.Set(nil)
+		m.EditDirty.Set(false)
+		m.EditError.Set("")
+		proceed()
+	})
+}
+
+func (m *AppModel) confirmDirty(cx *core.Scope, proceed func()) {
+	if !m.EditMode.Get() || !m.EditDirty.Get() {
+		proceed()
+		return
+	}
 	cx.ShowAlert(core.AlertConfig{
 		Title:   locales.DiscardChangesTitle(m.Scope),
 		Message: locales.DiscardChangesMessage(m.Scope),
@@ -2645,10 +2784,6 @@ func (m *AppModel) GuardDirty(cx *core.Scope, proceed func()) {
 		Cancelable: true,
 	}, func(idx int) {
 		if idx == 1 {
-			m.EditMode.Set(false)
-			m.EditDraft.Set(nil)
-			m.EditDirty.Set(false)
-			m.EditError.Set("")
 			proceed()
 		}
 	})

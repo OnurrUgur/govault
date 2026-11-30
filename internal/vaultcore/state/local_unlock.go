@@ -120,43 +120,60 @@ func (s *Service) LocalUnlockStatus() (LocalUnlockStatus, error) {
 	return LocalUnlockStatus{Enabled: true, Persistent: e.Persistent}, nil
 }
 
-// retainLocalUnlock carries forward the enrollment on an in-place sign-in.
-// A new sign-in after logout has no active snapshot to copy it from, even
-// if the keyring or disk still holds data that logout failed to remove.
-func (s *Service) retainLocalUnlock(snap *store.Snapshot, gen uint64) error {
+// Account IDs are server-local. Check ownership before replacing anything in this storage slot.
+func (s *Service) previousSnapshot(snap *store.Snapshot) (*store.Snapshot, error) {
+	prev, err := s.cfg.Store.LoadSnapshot(snap.AccountID)
+	if err != nil && !errors.Is(err, store.ErrSnapshotNotFound) {
+		return nil, err
+	}
+	if err == nil && prev == nil {
+		return nil, store.ErrInvalidSnapshot
+	}
+	owner, err := s.signInServer(snap.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	if prev != nil && (prev.SchemaVersion != store.CurrentSchemaVersion || prev.AccountID != snap.AccountID || (owner == "" && serverOrigin(prev.ServerURL) == "")) {
+		return nil, store.ErrInvalidSnapshot
+	}
+	if owner == "" && prev != nil {
+		owner = prev.ServerURL
+	}
+	if owner != "" && serverOrigin(owner) != serverOrigin(snap.ServerURL) {
+		return nil, ErrDifferentAccount
+	}
+	return prev, nil
+}
+
+func (s *Service) retainLocalUnlock(snap, old *store.Snapshot, gen uint64) error {
 	s.mu.RLock()
-	old, current := s.snapshot, s.sessionGen == gen
+	fresh, current := s.snapshot == nil, s.sessionGen == gen
 	s.mu.RUnlock()
 	if !current {
 		return ErrLocked
 	}
-	// A failed logout preserves its disk reference. Retire that record before
-	// a fresh desktop sign-in can overwrite the reference.
-	if old == nil && s.cfg.LocalUnlockStore != nil {
-		prev, err := s.cfg.Store.LoadSnapshot(snap.AccountID)
-		if err != nil && !errors.Is(err, store.ErrSnapshotNotFound) {
-			return err
-		}
-		if prev != nil {
-			return s.retireAccountEnrollment(prev)
-		}
-		// A cache reset can leave the authenticated account’s keyring slot behind.
-		return s.retireAccountEnrollment(snap)
-	}
 	snap.LocalUnlock = nil
-	if old != nil {
-		if localUnlockBinding(old) != localUnlockBinding(snap) {
-			return s.retireAccountEnrollment(old)
+	if old == nil {
+		if s.cfg.LocalUnlockStore != nil {
+			return s.retireAccountEnrollment(snap)
 		}
-		snap.LocalUnlock = validLocalUnlock(old)
+		return nil
 	}
+	if fresh || localUnlockBinding(old) != localUnlockBinding(snap) {
+		return s.retireAccountEnrollment(old)
+	}
+	snap.LocalUnlock = validLocalUnlock(old)
 	return nil
 }
 
 func (s *Service) saveLoginSnapshot(snap *store.Snapshot, gen uint64) error {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
-	if err := s.retainLocalUnlock(snap, gen); err != nil {
+	prev, err := s.previousSnapshot(snap)
+	if err != nil {
+		return err
+	}
+	if err := s.retainLocalUnlock(snap, prev, gen); err != nil {
 		return err
 	}
 	return s.cfg.Store.SaveSnapshot(snap)

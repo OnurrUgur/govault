@@ -431,9 +431,9 @@ func TestLoginSSORefreshAfterRestartAndExpiry(t *testing.T) {
 }
 
 type scriptedSecretStore struct {
-	data      map[string]string
-	failGet   func(key string) error
-	failSet   func(key string) error
+	data    map[string]string
+	failGet func(key string) error
+	failSet func(key string) error
 }
 
 func (s *scriptedSecretStore) Get(k string) (string, bool, error) {
@@ -498,6 +498,17 @@ func TestLoginSSORollbackPreservesExistingAccountOnReadAndSecondSecretFailure(t 
 	origSnap, err := baseStore.LoadSnapshot(fakeserver.UserID)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	clone := fakeserver.New()
+	defer clone.Close()
+	clone.Configure(func(c *fakeserver.Config) { c.SSOEnabled = true })
+	cloneCode, cloneVerifier, cloneRedirect := completeBrowserSSO(t, clone, "desktop")
+	if err := svc.LoginSSO(ctx, state.SSOLoginRequest{ServerURL: clone.URL(), Code: cloneCode, CodeVerifier: cloneVerifier, RedirectURI: cloneRedirect}); !errors.Is(err, state.ErrDifferentAccount) {
+		t.Fatalf("clone login: %v", err)
+	}
+	if sec.data["refresh_token:"+fakeserver.UserID] != origRefresh || sec.data["signin:"+fakeserver.UserID] != origSignIn {
+		t.Fatal("clone replaced original sign-in")
 	}
 
 	// 1. A snapshot backup read error must abort before overwriting or deleting anything.

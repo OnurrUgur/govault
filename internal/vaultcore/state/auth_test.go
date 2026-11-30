@@ -241,6 +241,12 @@ func TestService_UnvalidatedCredentialsUnlockLocalOnly(t *testing.T) {
 				t.Fatalf("a legacy token was rewritten from snapshot data: %q", raw)
 			}
 
+			if secrets.getFails {
+				if err := svc.Login(context.Background(), localUnlockLogin(env)); err == nil {
+					t.Fatal("login overwrote an unreadable account owner")
+				}
+				secrets.getFails = false
+			}
 			// One fresh sign-in replaces it with a token bound to the
 			// server the user typed.
 			if err := svc.Login(context.Background(), LoginRequest{ServerURL: env.server.URL, Email: env.email, MasterPassword: env.password}); err != nil {

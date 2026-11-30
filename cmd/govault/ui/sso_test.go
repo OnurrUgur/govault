@@ -342,7 +342,7 @@ func TestDesktopSSORealServiceWithProductionStatusCallback(t *testing.T) {
 		DeviceName: "GoVault Desktop",
 		DeviceType: 2,
 		HTTPClient: srv.Client(),
-		OnStatusChange: func(st state.LockStatus) {
+		OnStatusChange: func(st state.LockStatus, _ uint64) {
 			if st != state.StatusUnlocked && m != nil {
 				m.RevokePending()
 			}
@@ -584,6 +584,32 @@ func TestDesktopSSOCancelDuringInFlightEmailSendAllowsResendOnNextAttempt(t *tes
 		defer svc.mu.RUnlock()
 		return svc.ssoEmailSends >= 2
 	})
+}
+
+func TestAddAccountBackAfterSSOCommit(t *testing.T) {
+	svc := newMockVaultService(state.StatusLocked)
+	accounts := []AccountSnapshotMeta{{AccountID: "A"}}
+	selected := "A"
+	app, m, _ := startSecurityApp(t, svc, PlatformHooks{
+		ListAccounts: func() []AccountSnapshotMeta { return accounts },
+		SwitchAccount: func(id string) (*AccountSnapshotMeta, error) {
+			selected = id
+			return &AccountSnapshotMeta{AccountID: id}, nil
+		},
+	})
+	app.Post(func() {
+		m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "A"; return p })
+		m.AddAccount()
+		attempt, gen, view := m.ssoAttemptID, m.LockGeneration(), m.signInViewGen
+		selected = "B"
+		accounts = append(accounts, AccountSnapshotMeta{AccountID: "B"})
+		m.BackToUnlock()
+		m.completeSSOLogin(attempt, gen, view, state.SSOLoginRequest{ServerURL: "https://b.example"}, nil)
+		if selected != "A" || m.Prefs.Get().AccountID != "A" || m.LockState.Get() != state.StatusLocked || len(m.Accounts()) != 2 || m.ReSignIn.Get() {
+			t.Error("Back failed to restore A while retaining B")
+		}
+	})
+	app.Settle()
 }
 
 func TestDesktopSSOSleepAfterCommitBeforeUIPublicationReconcilesLockedAccount(t *testing.T) {

@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/txchen/govault/cmd/govault/locales"
@@ -111,7 +112,7 @@ func signInView(cx *core.Scope, m *AppModel) core.Node {
 					NoAutoCorrect: true,
 					Value:         m.LoginEmail.Get,
 					OnChange:      m.LoginEmail.Set,
-					Disabled:      func() bool { return m.LoginBusy.Get() || m.CanReturnToUnlock() },
+					Disabled:      func() bool { return m.LoginBusy.Get() || m.signInPinned() },
 				})),
 				formField(locales.MasterPassword(cx), passwordField(cx, base.Input{
 					TestID:        "login-password",
@@ -183,6 +184,21 @@ func signInView(cx *core.Scope, m *AppModel) core.Node {
 				}
 			},
 		},
+		core.Show{
+			When: func() bool { return len(m.Accounts()) > 0 },
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{
+					TestID:  "login-switch-account",
+					Role:    core.RoleButton,
+					Label:   locales.SwitchAccount(cx),
+					Class:   "self-center h-[24px] px-2 rounded-[6px] justify-center active:bg-gv-fill",
+					OnPress: func(ev core.PressEvent) { desktop.PopupMenu(cx, m.AccountMenuItems(), ev.PagePosition, nil) },
+					Children: []core.Node{
+						core.Text{Class: "text-[12px] font-medium text-gv-fg2", Content: locales.SwitchAccount(cx)},
+					},
+				}
+			},
+		},
 	}, locales.SignInFootnote(cx))
 }
 
@@ -216,7 +232,7 @@ func ServerPresetOf(server string) ServerPreset {
 // serverLocked: the server cannot change while signing in, or when signing
 // in again to the account the vault on this device belongs to.
 func (m *AppModel) serverLocked() bool {
-	return m.LoginBusy.Get() || (m.CanReturnToUnlock() && m.ReSignInServer.Get() != "")
+	return m.LoginBusy.Get() || (m.signInPinned() && m.ReSignInServer.Get() != "")
 }
 
 // SetServerPreset signs in to a cloud preset's server, or clears the

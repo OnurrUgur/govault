@@ -41,6 +41,10 @@ func TestWindowsHelloAfterRestart(t *testing.T) {
 		m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.BiometricEnabled = true; return p })
 	})
 	app.WaitUntil(time.Second, m.CanUseBiometric)
+	app.Post(func() {
+		m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "B"; return p })
+		m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "acct-1"; return p })
+	})
 	app.WaitFor("id:lock-password", time.Second)
 	if app.Exists("id:lock-biometric") {
 		t.Fatal("offered Hello before password unlock")

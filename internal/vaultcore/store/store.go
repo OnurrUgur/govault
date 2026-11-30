@@ -105,6 +105,9 @@ func (s *FileStore) LoadSnapshot(accountID string) (*Snapshot, error) {
 	if err := json.Unmarshal(data, &snap); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidSnapshot, err)
 	}
+	if snap.AccountID != accountID {
+		return nil, ErrInvalidSnapshot
+	}
 	if snap.SchemaVersion != CurrentSchemaVersion {
 		return nil, fmt.Errorf("%w: unsupported schema version %d", ErrInvalidSnapshot, snap.SchemaVersion)
 	}
