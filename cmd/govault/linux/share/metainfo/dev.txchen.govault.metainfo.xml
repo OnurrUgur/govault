@@ -63,14 +63,9 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
-    <release version="0.7.3-beta.2" type="development" date="2026-11-30">
+    <release version="0.7.3" date="2026-11-30">
       <description>
-        <p>Windows Hello enrollment uses shorter Passport key names and a hybrid encryption format. Diagnostics identify which provider operation failed.</p>
-      </description>
-    </release>
-    <release version="0.7.3-beta.1" type="development" date="2026-11-29">
-      <description>
-        <p>Fixes Windows Hello enrollment by qualifying Passport key names with the current user's SID and adds a non-secret diagnostic log.</p>
+        <p>Windows Hello unlock now uses SID-qualified Passport KSP keys and an RSA-PKCS1 + AES-256-GCM hybrid envelope. Unlock was verified across app restarts and system reboots on Windows 11.</p>
       </description>
     </release>
     <release version="0.7.2" date="2026-11-29">
