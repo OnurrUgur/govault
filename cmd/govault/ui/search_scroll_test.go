@@ -55,6 +55,7 @@ func TestVaultSearchResetsListScroll(t *testing.T) {
 	}
 
 	scrollDown()
+	before := scrollView().Offset.Y
 	app.Type("id:vault-search", "entry")
 	checkTop()
 
@@ -68,6 +69,13 @@ func TestVaultSearchResetsListScroll(t *testing.T) {
 	checkTop()
 
 	scrollDown()
+	app.Press("id:vault-search-clear")
+	app.Settle()
+	if got := scrollView().Offset.Y; got != before {
+		t.Fatalf("clear offset = %v, want %v", got, before)
+	}
+	app.Type("id:vault-search", "entry")
+	app.Post(func() { m.SetSidebarFilter(state.SearchFilter{Category: state.FilterAll}) })
 	app.Press("id:vault-search-clear")
 	checkTop()
 }

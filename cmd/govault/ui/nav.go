@@ -143,11 +143,12 @@ func (m *AppModel) navigate(cx *core.Scope, dir int) {
 		m.ResetIdleTimer()
 		cx.Batch(func() {
 			m.Route.Set(target.Route)
+			if !filterEqual(target.Filter, m.SidebarFilter.Get()) {
+				m.preSearchOffset = core.Point{}
+			}
 			m.SidebarFilter.Set(cloneFilter(target.Filter))
 			m.HealthFilter.Set(target.HealthFilter)
-			m.SearchQuery.Set("")
-			m.SearchAll.Set(false)
-			m.RefreshFilteredList()
+			m.SetSearchQuery("")
 			m.SelectCipher(cx, target.SelectedID)
 			m.nav.current = core.Untracked(cx, m.navState)
 		})

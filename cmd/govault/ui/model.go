@@ -477,15 +477,16 @@ type AppModel struct {
 	LoginPreset   *core.Signal[ServerPreset]
 	ListSelection *base.Selection
 	// listRef is the list pane, whose keyboard focus Delete needs.
-	listRef      core.Ref
-	itemListRef  core.Ref
-	shownIDs     []string
-	BulkBusy     *core.Signal[bool]
-	BulkDialog   *core.Signal[*BulkDialog]
-	BulkFolder   *core.Signal[string]
-	ActiveCipher *core.Signal[*state.Cipher]
-	RevealPW     *core.Signal[bool]
-	RevealCard   *core.Signal[bool]
+	listRef                         core.Ref
+	itemListRef                     core.Ref
+	itemListOffset, preSearchOffset core.Point
+	shownIDs                        []string
+	BulkBusy                        *core.Signal[bool]
+	BulkDialog                      *core.Signal[*BulkDialog]
+	BulkFolder                      *core.Signal[string]
+	ActiveCipher                    *core.Signal[*state.Cipher]
+	RevealPW                        *core.Signal[bool]
+	RevealCard                      *core.Signal[bool]
 	// TOTPRevealedID is the item whose protected TOTP code was revealed.
 	TOTPRevealedID *core.Signal[string]
 
@@ -913,6 +914,9 @@ func (m *AppModel) BiometricLabel() string {
 func (m *AppModel) UpdatePrefs(fn func(p UserPrefs) UserPrefs) {
 	_ = m.Prefs.Update(func(old UserPrefs) UserPrefs {
 		next := fn(old)
+		if next.AccountID != old.AccountID || next.ListSort != old.ListSort {
+			m.preSearchOffset = core.Point{}
+		}
 		if m.Hooks.ClearSessionKey != nil && next.AccountID != old.AccountID {
 			m.helloChange++
 			if old.PersistentHello && m.LockBusy.Get() {
@@ -2167,6 +2171,7 @@ func (m *AppModel) clearUnlockedUI() {
 	m.FolderDialog.Set(FolderModal{})
 	m.FolderError.Set("")
 	m.FolderBusy.Set(false)
+	m.itemListOffset, m.preSearchOffset = core.Point{}, core.Point{}
 	m.GenResult.Set("")
 	m.EditBusy.Set(false)
 	m.RepromptBusy.Set(false)
@@ -2605,7 +2610,16 @@ func (m *AppModel) SetSearchAll(on bool) {
 
 func (m *AppModel) SetSearchQuery(q string) {
 	m.ResetIdleTimer()
-	changed := q != m.SearchQuery.Get()
+	previous := m.SearchQuery.Get()
+	changed := q != previous
+	var offset core.Point
+	if strings.TrimSpace(previous) == "" && strings.TrimSpace(q) != "" {
+		m.preSearchOffset = m.itemListOffset
+	}
+	if strings.TrimSpace(q) == "" && strings.TrimSpace(previous) != "" {
+		offset = m.preSearchOffset
+		m.preSearchOffset = core.Point{}
+	}
 	m.Scope.Batch(func() {
 		if strings.TrimSpace(q) != "" && m.Route.Get() != RouteVault {
 			m.Route.Set(RouteVault)
@@ -2619,7 +2633,7 @@ func (m *AppModel) SetSearchQuery(q string) {
 		m.SearchQuery.Set(q)
 		m.RefreshFilteredList()
 		if changed {
-			m.itemListRef.ScrollTo(core.Point{}, false)
+			m.itemListRef.ScrollTo(offset, false)
 		}
 	})
 }
@@ -2628,6 +2642,13 @@ func (m *AppModel) SetSidebarFilter(f state.SearchFilter) {
 	m.ResetIdleTimer()
 	m.Route.Set(RouteVault)
 	m.clearMultiSelection()
+	changed := !filterEqual(f, m.SidebarFilter.Get())
+	if changed {
+		m.preSearchOffset = core.Point{}
+	}
+	if (changed || m.SearchAll.Get()) && strings.TrimSpace(m.SearchQuery.Get()) != "" {
+		m.itemListRef.ScrollTo(core.Point{}, false)
+	}
 	m.SidebarFilter.Set(f)
 	m.SearchAll.Set(false)
 	m.RefreshFilteredList()
@@ -2899,6 +2920,7 @@ func (m *AppModel) SoftDeleteActive() {
 			}
 			m.SelectedID.Set("")
 			m.ActiveCipher.Set(nil)
+			m.preSearchOffset = core.Point{}
 			m.RefreshVaultData()
 			m.ShowToast(ui.ToastInfo, locales.MovedToTrash(m.Scope), "")
 		})
@@ -3038,6 +3060,7 @@ func (m *AppModel) HardDeleteActive(cx *core.Scope) {
 				}
 				m.SelectedID.Set("")
 				m.ActiveCipher.Set(nil)
+				m.preSearchOffset = core.Point{}
 				m.RefreshVaultData()
 				m.ShowToast(ui.ToastInfo, locales.PermanentlyDeleted(m.Scope), "")
 			})

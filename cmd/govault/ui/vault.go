@@ -895,6 +895,21 @@ func rowMenu(cx *core.Scope, m *AppModel, id string, at core.Point) {
 	desktop.PopupMenu(cx, items, at, nil)
 }
 
+// base.List owns selection and keyboard navigation but does not expose core.List.OnScroll.
+func trackListScroll(list base.List, m *AppModel) core.Node {
+	return core.Func(func(cx *core.Scope) core.Node {
+		outer := list.Render(cx).(core.View)
+		rows := outer.Children[0].(core.List)
+		rows.OnScroll = func(e core.ScrollEvent) {
+			if !e.Stale {
+				m.itemListOffset = e.Offset
+			}
+		}
+		outer.Children[0] = rows
+		return outer
+	})
+}
+
 func itemListPane(cx *core.Scope, m *AppModel) core.Node {
 	return core.View{
 		TestID: "vault-list-pane",
@@ -906,7 +921,7 @@ func itemListPane(cx *core.Scope, m *AppModel) core.Node {
 			listSortBar(cx, m),
 			searchScope(cx, m),
 			trashBar(cx, m),
-			core.View{Ref: &m.listRef, Class: "flex-1", Children: []core.Node{base.List{
+			core.View{Ref: &m.listRef, Class: "flex-1", Children: []core.Node{trackListScroll(base.List{
 				TestID:            "vault-item-list",
 				Ref:               &m.itemListRef,
 				Label:             locales.VaultItems(cx),
@@ -1047,7 +1062,7 @@ func itemListPane(cx *core.Scope, m *AppModel) core.Node {
 						},
 					}
 				},
-			}}},
+			}, m)}},
 		},
 	}
 }
