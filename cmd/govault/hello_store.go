@@ -61,7 +61,10 @@ func (s *helloStore) unlock(id, reason string) (raw []byte, err error) {
 		return nil, err
 	}
 	if _, err = a.keyName(e); err != nil {
-		return nil, err
+		return nil, errHelloUnwrap
+	}
+	if e[4] != 3 {
+		return nil, errors.New("Windows Hello re-enrollment required")
 	}
 	return s.decrypt(a, e, reason)
 }
@@ -72,7 +75,12 @@ func removeIfPresent(path string) error {
 	}
 	return err
 }
-func (s *helloStore) revoke(id string) error {
+func (s *helloStore) revoke(id string) (err error) {
+	defer func() {
+		if err != nil && s.diagnostic != nil {
+			s.diagnostic("revoke", err)
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.epoch++
@@ -101,9 +109,15 @@ func (s *helloStore) revoke(id string) error {
 		}
 		// New receipts separate the candidate ID and server with NUL.
 		server := data[16:]
+		version := byte(1)
 		legacy := server[0] != 0
 		if !legacy {
+			version = 2
 			server = server[1:]
+			if len(server) > 0 && server[0] == 0 {
+				version = 3
+				server = server[1:]
+			}
 		}
 		a, err := helloAccountFor(string(server), id)
 		if err != nil {
@@ -111,8 +125,9 @@ func (s *helloStore) revoke(id string) error {
 		}
 		accounts[a] = true
 		header := a.header(data[:16])
-		if legacy {
-			header[4] = 1
+		if version != 3 {
+			header = header[:helloNonceOffset]
+			header[4] = version
 		}
 		if err := add(a, header); err != nil {
 			return err
@@ -171,7 +186,7 @@ func (s *helloStore) enroll(id string, raw []byte, reason string, commit func(fu
 	if err != nil {
 		return err
 	}
-	if len(server) > 8192-17 {
+	if len(server) > 8192-18 {
 		return errors.New("Windows Hello server identity too long")
 	}
 	s.mu.Lock()
@@ -203,7 +218,7 @@ func (s *helloStore) enroll(id string, raw []byte, reason string, commit func(fu
 			return errors.New("Windows Hello enrollment revoked")
 		}
 		receipt := s.receipt(id)
-		if err := publishHello(receipt, append(append([]byte(nil), e[37:helloHeaderSize]...), "\x00"+server...)); err != nil {
+		if err := publishHello(receipt, append(append([]byte(nil), e[37:helloHeaderSize]...), "\x00\x00"+server...)); err != nil {
 			return err
 		}
 		if err := publishHello(s.envelope(a), e); err != nil {

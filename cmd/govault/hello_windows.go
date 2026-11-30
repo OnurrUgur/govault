@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -149,14 +150,9 @@ func helloContext(k uintptr, reason string) error {
 	}
 	return helloSet(k, "Use Context", unsafe.Pointer(&msg[0]), uintptr(len(msg)*2))
 }
-func helloRSA(proc *windows.LazyProc, k uintptr, label, input, out []byte) (uint32, error) {
-	padding := struct {
-		algorithm *uint16
-		label     *byte
-		length    uint32
-	}{wide("SHA256"), &label[0], uint32(len(label))}
+func helloRSA(proc *windows.LazyProc, k uintptr, input, out []byte) (uint32, error) {
 	var n uint32
-	err := helloCall(proc, k, uintptr(unsafe.Pointer(&input[0])), uintptr(len(input)), uintptr(unsafe.Pointer(&padding)), uintptr(unsafe.Pointer(&out[0])), uintptr(len(out)), uintptr(unsafe.Pointer(&n)), 4)
+	err := helloCall(proc, k, uintptr(unsafe.Pointer(&input[0])), uintptr(len(input)), 0, uintptr(unsafe.Pointer(&out[0])), uintptr(len(out)), uintptr(unsafe.Pointer(&n)), 2)
 	return n, err
 }
 
@@ -168,49 +164,68 @@ func helloOpen(p uintptr, name string, flags uintptr) (uintptr, error) {
 	return k, err
 }
 func helloDecrypt(a helloAccount, e []byte, reason string) ([]byte, error) {
+	return helloUnwrap(a, e, reason, "unlock")
+}
+func helloUnwrap(a helloAccount, e []byte, reason, phase string) ([]byte, error) {
+	if len(e) != helloEnvelopeSize || e[4] != 3 {
+		return nil, errHelloUnwrap
+	}
 	name, err := nativeHelloName(a, e)
 	if err != nil {
 		return nil, err
 	}
 	p, err := passport()
 	if err != nil {
-		return nil, err
+		return nil, helloStep(phase+"-open-provider", err)
 	}
 	defer helloCall(freeObject, p)
 	k, err := helloOpen(p, name, 0)
 	if err != nil {
-		return nil, err
+		return nil, helloStep(phase+"-open", err)
 	}
 	defer helloCall(freeObject, k)
 	var v, size uint32
 	if err = helloCall(getProperty, k, uintptr(unsafe.Pointer(wide("Export Policy"))), uintptr(unsafe.Pointer(&v)), 4, uintptr(unsafe.Pointer(&size)), 0); err != nil {
 		if errors.Is(err, syscall.Errno(windows.NTE_NOT_FOUND)) || errors.Is(err, syscall.Errno(windows.NTE_BUFFER_TOO_SMALL)) {
-			return nil, errors.Join(govaultui.ErrHelloUnsupported, err)
+			err = errors.Join(govaultui.ErrHelloUnsupported, err)
 		}
-		return nil, err
+		return nil, helloStep(phase+"-export-policy", err)
 	}
 	if size != 4 || v != 0 {
-		return nil, fmt.Errorf("Windows Hello non-export policy not enforced: %w", govaultui.ErrHelloUnsupported)
+		return nil, helloStep(phase+"-export-policy", govaultui.ErrHelloUnsupported)
+	}
+	if err = helloCall(getProperty, k, uintptr(unsafe.Pointer(wide("Key Usage"))), uintptr(unsafe.Pointer(&v)), 4, uintptr(unsafe.Pointer(&size)), 0); err != nil {
+		if errors.Is(err, syscall.Errno(windows.NTE_NOT_FOUND)) || errors.Is(err, syscall.Errno(windows.NTE_BUFFER_TOO_SMALL)) {
+			err = errors.Join(govaultui.ErrHelloUnsupported, err)
+		}
+		return nil, helloStep(phase+"-key-usage", err)
+	}
+	if size != 4 || v&8 != 0 {
+		return nil, helloStep(phase+"-key-usage", govaultui.ErrHelloUnsupported)
 	}
 	if err = helloPolicy(k, true); err != nil {
-		return nil, err
+		return nil, helloStep(phase+"-policy", err)
 	}
 	if err = helloContext(k, reason); err != nil {
-		return nil, err
+		return nil, helloStep(phase+"-context", err)
 	}
 	if err = helloDWORD(k, "PinCacheIsGestureRequired", 1); err != nil {
-		return nil, err
+		return nil, helloStep(phase+"-gesture", err)
 	}
-	raw := make([]byte, 256)
-	n, err := helloRSA(decryptKey, k, e[:helloHeaderSize], e[helloHeaderSize:], raw)
-	if err != nil || n != 64 {
-		clear(raw)
-		if err == nil {
-			err = errors.New("invalid Windows Hello user key length")
-		}
-		return nil, err
+	var buf [256]byte
+	defer clear(buf[:])
+	n, err := helloRSA(decryptKey, k, e[helloHeaderSize:helloNonceOffset], buf[:])
+	if err != nil {
+		return nil, helloStep(phase+"-decrypt", err)
 	}
-	return raw[:64], nil
+	if n != 32 {
+		return nil, helloStep(phase+"-decrypt", errHelloUnwrap)
+	}
+	raw, err := openHello(e, buf[:32])
+	if err != nil {
+		return nil, helloStep(phase+"-decrypt", err)
+	}
+	return raw, nil
 }
 func helloRemove(a helloAccount, e []byte) error {
 	name, err := nativeHelloName(a, e)
@@ -219,7 +234,7 @@ func helloRemove(a helloAccount, e []byte) error {
 	}
 	p, err := passport()
 	if err != nil {
-		return err
+		return helloStep("remove-open-provider", err)
 	}
 	defer helloCall(freeObject, p)
 	k, err := helloOpen(p, name, ncryptSilentFlag)
@@ -227,12 +242,13 @@ func helloRemove(a helloAccount, e []byte) error {
 		return nil
 	}
 	if err != nil {
-		return err
+		return helloStep("remove-open", err)
 	}
 	if err = helloCall(deleteKey, k, ncryptSilentFlag); err != nil {
 		helloCall(freeObject, k)
+		return helloStep("remove-delete", err)
 	}
-	return err
+	return nil
 }
 func helloCreate(a helloAccount, e, raw []byte, reason string) (err error) {
 	name, err := nativeHelloName(a, e)
@@ -244,12 +260,12 @@ func helloCreate(a helloAccount, e, raw []byte, reason string) (err error) {
 	}
 	p, err := passport()
 	if err != nil {
-		return err
+		return helloStep("create-open-provider", err)
 	}
 	defer helloCall(freeObject, p)
 	var k uintptr
 	if err = helloCall(createKey, p, uintptr(unsafe.Pointer(&k)), uintptr(unsafe.Pointer(wide("RSA"))), uintptr(unsafe.Pointer(wide(name))), 0, 0); err != nil {
-		return err
+		return helloStep("create-persisted-key", err)
 	}
 	defer func() {
 		if k != 0 {
@@ -257,7 +273,7 @@ func helloCreate(a helloAccount, e, raw []byte, reason string) (err error) {
 				if del := helloCall(deleteKey, k, ncryptSilentFlag); del == nil {
 					return
 				} else {
-					windowsHelloDiagnostic("cleanup", del)
+					windowsHelloDiagnostic("remove-delete", del)
 				}
 			}
 			helloCall(freeObject, k)
@@ -268,36 +284,47 @@ func helloCreate(a helloAccount, e, raw []byte, reason string) (err error) {
 		}
 	}()
 	if err = helloDWORD(k, "Length", 2048); err != nil {
-		return err
+		return helloStep("create-length", err)
 	}
 	// Reopened-key readback is authoritative even if this write is unsupported.
 	if err = helloDWORD(k, "Export Policy", 0); err != nil && !errors.Is(err, govaultui.ErrHelloUnsupported) && !errors.Is(err, syscall.Errno(windows.NTE_NOT_FOUND)) && !errors.Is(err, syscall.Errno(windows.NTE_PERM)) && !errors.Is(err, syscall.Errno(windows.NTE_BAD_DATA)) {
-		return err
+		return helloStep("create-export-policy", err)
 	}
-	if err = helloDWORD(k, "Key Usage", 1); err != nil {
-		return err
+	if err = helloDWORD(k, "Key Usage", 3); err != nil {
+		if errors.Is(err, syscall.Errno(windows.NTE_NOT_FOUND)) {
+			err = errors.Join(govaultui.ErrHelloUnsupported, err)
+		}
+		return helloStep("create-key-usage", err)
 	}
 	if err = helloPolicy(k, false); err != nil {
-		return err
+		return helloStep("create-policy", err)
 	}
 	if err = helloContext(k, reason); err != nil {
-		return err
+		return helloStep("create-context", err)
 	}
 	if err = helloCall(finalizeKey, k, 0); err != nil {
+		return helloStep("create-finalize", err)
+	}
+	var kek [32]byte
+	defer clear(kek[:])
+	if _, err = rand.Read(kek[:]); err != nil {
 		return err
 	}
-	n, err := helloRSA(encryptKey, k, e[:helloHeaderSize], raw, e[helloHeaderSize:])
+	n, err := helloRSA(encryptKey, k, kek[:], e[helloHeaderSize:helloNonceOffset])
 	if err != nil {
-		return err
+		return helloStep("create-encrypt", err)
 	}
 	if n != 256 {
-		return errors.New("invalid Windows Hello ciphertext length")
+		return helloStep("create-encrypt", errors.New("invalid Windows Hello ciphertext length"))
 	}
-	if err = helloCall(freeObject, k); err != nil {
+	if err = sealHello(e, kek[:], raw); err != nil {
 		return err
 	}
+	if err = helloCall(freeObject, k); err != nil {
+		return helloStep("create-close", err)
+	}
 	k = 0
-	verified, err := helloDecrypt(a, e, reason)
+	verified, err := helloUnwrap(a, e, reason, "verify")
 	if err != nil {
 		return err
 	}
