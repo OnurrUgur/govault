@@ -644,6 +644,13 @@ checkForUpdates: Rechercher des mises à jour
 sshAgent: Agent SSH
 enableSSHAgent: Activer l’agent SSH
 enableSSHAgentDetail: Sert les clés SSH du coffre déverrouillé. Les clés avec ressaisie du mot de passe principal ne sont pas servies.
+sshSignTitle: "Autoriser la signature SSH ?"
+sshSignDescription: "Un client de l’agent SSH demande à signer avec cette clé du coffre. N’autorisez la signature que si vous attendiez cette demande."
+sshSignDeny: "Refuser"
+sshSignAllowOnce: "Autoriser une fois"
+sshFollowVault: "Suivre le verrouillage du coffre"
+sshFollowVaultDetail: "Si cette option est désactivée, chaque signature nécessite votre accord. Sinon, l’agent signe lorsque le coffre est déverrouillé et demande de le déverrouiller pour toute demande correspondant à une clé. Les clés publiques restent accessibles aux clients locaux de l’agent lorsque le coffre est verrouillé."
+sshUnlockTitle: "Déverrouillez le coffre pour approuver cette demande de signature SSH"
 socket: Socket
 copySSHAuthSock: Copier SSH_AUTH_SOCK
 sshAgentUnavailable: "Agent indisponible : {reason}"

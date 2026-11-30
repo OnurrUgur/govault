@@ -4695,13 +4695,13 @@ var textsDe = i18n.NewTexts(""+
 	"SSH-Agent"+
 	"SSH-Agent aktivieren"+
 	"Stellt SSH-Schlüssel aus dem entsperrten Tresor bereit. Schlüssel mit Master-Passwort-Abfrage werden nicht bereitgestellt."+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
+	"SSH-Signatur erlauben?"+
+	"Ein SSH-Agent-Client möchte mit diesem Tresorschlüssel signieren. Erlauben Sie dies nur, wenn Sie die Anfrage erwartet haben."+
+	"Ablehnen"+
+	"Einmal erlauben"+
+	"Tresorsperre beachten"+
+	"Wenn deaktiviert, vor jeder Signatur nachfragen. Wenn aktiviert, bei entsperrtem Tresor signieren und bei gesperrtem Tresor für passende Anfragen zum Entsperren auffordern. Öffentliche Schlüssel bleiben für lokale Agent-Clients auch bei gesperrtem Tresor verfügbar."+
+	"Tresor entsperren, um diese SSH-Signaturanfrage zu genehmigen"+
 	"Socket"+
 	"SSH_AUTH_SOCK kopieren"+
 	"Ein anderer Prozess verwendet diesen Socket bereits."+
@@ -5294,13 +5294,13 @@ var textsDe = i18n.NewTexts(""+
 		9,
 		20,
 		124,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
+		22,
+		127,
+		8,
+		15,
+		21,
+		270,
+		61,
 		6,
 		22,
 		52,
@@ -5896,13 +5896,13 @@ var textsEs = i18n.NewTexts(""+
 	"Agente SSH"+
 	"Activar agente SSH"+
 	"Sirve claves SSH desde la caja fuerte desbloqueada. Las claves con petición de contraseña maestra no se sirven."+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
+	"¿Permitir la firma SSH?"+
+	"Un cliente del agente SSH solicita firmar con esta clave de la bóveda. Permítelo solo si esperabas esta solicitud."+
+	"Denegar"+
+	"Permitir una vez"+
+	"Seguir el bloqueo de la bóveda"+
+	"Si se desactiva, se pide permiso antes de cada firma. Si se activa, se firma con la bóveda desbloqueada y se pide desbloquearla cuando una solicitud coincide con una clave. Las claves públicas siguen disponibles para los clientes locales del agente mientras la bóveda está bloqueada."+
+	"Desbloquea la bóveda para aprobar esta solicitud de firma SSH"+
 	"Socket"+
 	"Copiar SSH_AUTH_SOCK"+
 	"Otro proceso ya está usando este socket."+
@@ -6495,13 +6495,13 @@ var textsEs = i18n.NewTexts(""+
 		10,
 		18,
 		113,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
+		24,
+		116,
+		7,
+		16,
+		31,
+		287,
+		62,
 		6,
 		20,
 		41,
@@ -7097,13 +7097,13 @@ var textsFr = i18n.NewTexts(""+
 	"Agent SSH"+
 	"Activer l’agent SSH"+
 	"Sert les clés SSH du coffre déverrouillé. Les clés avec ressaisie du mot de passe principal ne sont pas servies."+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
+	"Autoriser la signature SSH ?"+
+	"Un client de l’agent SSH demande à signer avec cette clé du coffre. N’autorisez la signature que si vous attendiez cette demande."+
+	"Refuser"+
+	"Autoriser une fois"+
+	"Suivre le verrouillage du coffre"+
+	"Si cette option est désactivée, chaque signature nécessite votre accord. Sinon, l’agent signe lorsque le coffre est déverrouillé et demande de le déverrouiller pour toute demande correspondant à une clé. Les clés publiques restent accessibles aux clients locaux de l’agent lorsque le coffre est verrouillé."+
+	"Déverrouillez le coffre pour approuver cette demande de signature SSH"+
 	"Socket"+
 	"Copier SSH_AUTH_SOCK"+
 	"Un autre processus utilise déjà ce socket."+
@@ -7696,13 +7696,13 @@ var textsFr = i18n.NewTexts(""+
 		9,
 		21,
 		116,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
+		28,
+		135,
+		7,
+		18,
+		32,
+		320,
+		70,
 		6,
 		20,
 		44,
@@ -8298,13 +8298,13 @@ var textsJa = i18n.NewTexts(""+
 	"SSH エージェント"+
 	"SSH エージェントを有効にする"+
 	"ロック解除中の保管庫から SSH キーを提供します。マスターパスワード再要求が設定されたキーは提供されません。"+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
+	"SSH 署名を許可しますか？"+
+	"SSH エージェントのクライアントが保管庫のこの鍵で署名しようとしています。心当たりがある場合にのみ許可してください。"+
+	"拒否"+
+	"今回のみ許可"+
+	"保管庫のロックと連動"+
+	"オフの場合は署名のたびに確認します。オンの場合はロック解除中はそのまま署名し、ロック中に該当する鍵の要求があるとロック解除を求めます。ロック中もローカルのエージェントクライアントは公開鍵を取得できます。"+
+	"この SSH 署名要求を承認するにはロックを解除してください"+
 	"ソケット"+
 	"SSH_AUTH_SOCK をコピー"+
 	"別のプロセスがこのソケットを使用中です。"+
@@ -8897,13 +8897,13 @@ var textsJa = i18n.NewTexts(""+
 		22,
 		40,
 		155,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
+		34,
+		169,
+		6,
+		18,
+		30,
+		303,
+		80,
 		12,
 		26,
 		60,
@@ -9499,13 +9499,13 @@ var textsKo = i18n.NewTexts(""+
 	"SSH 에이전트"+
 	"SSH 에이전트 활성화"+
 	"잠금 해제된 보관함에서 SSH 키를 제공합니다. 마스터 비밀번호 재확인이 설정된 키는 제공되지 않습니다."+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
+	"SSH 서명을 허용할까요?"+
+	"SSH 에이전트 클라이언트가 이 보관함 키로 서명을 요청했습니다. 예상한 요청인 경우에만 허용하세요."+
+	"거부"+
+	"한 번만 허용"+
+	"보관함 잠금과 연동"+
+	"끄면 서명할 때마다 확인합니다. 켜면 잠금 해제 상태에서는 바로 서명하고, 잠금 상태에서 해당 키로 요청이 들어오면 잠금 해제를 요청합니다. 잠금 상태에서도 로컬 에이전트 클라이언트는 공개 키를 조회할 수 있습니다."+
+	"이 SSH 서명 요청을 승인하려면 잠금을 해제하세요"+
 	"소켓"+
 	"SSH_AUTH_SOCK 복사"+
 	"다른 프로세스가 이미 이 소켓을 사용 중입니다."+
@@ -10098,13 +10098,13 @@ var textsKo = i18n.NewTexts(""+
 		16,
 		26,
 		140,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
+		30,
+		136,
+		6,
+		17,
+		26,
+		296,
+		66,
 		6,
 		20,
 		64,
@@ -10700,13 +10700,13 @@ var textsPtBR = i18n.NewTexts(""+
 	"Agente SSH"+
 	"Ativar agente SSH"+
 	"Fornece chaves SSH do cofre desbloqueado. Chaves com resolicitação de senha principal não são fornecidas."+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
+	"Permitir assinatura SSH?"+
+	"Um cliente do agente SSH está pedindo para assinar com esta chave do cofre. Permita somente se esperava esta solicitação."+
+	"Negar"+
+	"Permitir uma vez"+
+	"Seguir o bloqueio do cofre"+
+	"Quando desativado, pede autorização antes de cada assinatura. Quando ativado, assina com o cofre desbloqueado e pede para desbloqueá-lo se uma solicitação corresponder a uma chave. As chaves públicas continuam disponíveis para clientes locais do agente enquanto o cofre está bloqueado."+
+	"Desbloqueie o cofre para aprovar esta solicitação de assinatura SSH"+
 	"Socket"+
 	"Copiar SSH_AUTH_SOCK"+
 	"Outro processo já está usando este socket."+
@@ -11299,13 +11299,13 @@ var textsPtBR = i18n.NewTexts(""+
 		10,
 		17,
 		109,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
+		24,
+		124,
+		5,
+		16,
+		26,
+		293,
+		69,
 		6,
 		20,
 		44,
@@ -11901,13 +11901,13 @@ var textsRu = i18n.NewTexts(""+
 	"SSH-агент"+
 	"Включить SSH-агент"+
 	"Предоставлять ключи SSH из разблокированного хранилища. Ключи с запросом мастер-пароля не предоставляются."+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
-	""+
+	"Разрешить подпись SSH?"+
+	"Клиент агента SSH запрашивает подпись этим ключом из хранилища. Разрешайте подпись только в том случае, если ожидали этот запрос."+
+	"Отклонить"+
+	"Разрешить один раз"+
+	"Учитывать блокировку хранилища"+
+	"Если параметр отключён, каждая подпись требует подтверждения. Если включён, агент подписывает без запроса при разблокированном хранилище, а после блокировки просит разблокировать его для запроса с подходящим ключом. Открытые ключи доступны локальным клиентам агента даже при заблокированном хранилище."+
+	"Разблокируйте хранилище, чтобы подтвердить этот запрос подписи SSH"+
 	"Сокет"+
 	"Копировать SSH_AUTH_SOCK"+
 	"Этот сокет уже используется другим процессом."+
@@ -12500,13 +12500,13 @@ var textsRu = i18n.NewTexts(""+
 		14,
 		31,
 		195,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
+		38,
+		234,
+		18,
+		34,
+		58,
+		560,
+		121,
 		10,
 		34,
 		84,

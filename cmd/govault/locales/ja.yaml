@@ -644,6 +644,13 @@ checkForUpdates: アップデートを確認
 sshAgent: SSH エージェント
 enableSSHAgent: SSH エージェントを有効にする
 enableSSHAgentDetail: ロック解除中の保管庫から SSH キーを提供します。マスターパスワード再要求が設定されたキーは提供されません。
+sshSignTitle: "SSH 署名を許可しますか？"
+sshSignDescription: "SSH エージェントのクライアントが保管庫のこの鍵で署名しようとしています。心当たりがある場合にのみ許可してください。"
+sshSignDeny: "拒否"
+sshSignAllowOnce: "今回のみ許可"
+sshFollowVault: "保管庫のロックと連動"
+sshFollowVaultDetail: "オフの場合は署名のたびに確認します。オンの場合はロック解除中はそのまま署名し、ロック中に該当する鍵の要求があるとロック解除を求めます。ロック中もローカルのエージェントクライアントは公開鍵を取得できます。"
+sshUnlockTitle: "この SSH 署名要求を承認するにはロックを解除してください"
 socket: ソケット
 copySSHAuthSock: SSH_AUTH_SOCK をコピー
 sshAgentUnavailable: "エージェントを利用できません：{reason}"

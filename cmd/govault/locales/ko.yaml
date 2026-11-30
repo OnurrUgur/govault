@@ -644,6 +644,13 @@ checkForUpdates: 업데이트 확인
 sshAgent: SSH 에이전트
 enableSSHAgent: SSH 에이전트 활성화
 enableSSHAgentDetail: 잠금 해제된 보관함에서 SSH 키를 제공합니다. 마스터 비밀번호 재확인이 설정된 키는 제공되지 않습니다.
+sshSignTitle: "SSH 서명을 허용할까요?"
+sshSignDescription: "SSH 에이전트 클라이언트가 이 보관함 키로 서명을 요청했습니다. 예상한 요청인 경우에만 허용하세요."
+sshSignDeny: "거부"
+sshSignAllowOnce: "한 번만 허용"
+sshFollowVault: "보관함 잠금과 연동"
+sshFollowVaultDetail: "끄면 서명할 때마다 확인합니다. 켜면 잠금 해제 상태에서는 바로 서명하고, 잠금 상태에서 해당 키로 요청이 들어오면 잠금 해제를 요청합니다. 잠금 상태에서도 로컬 에이전트 클라이언트는 공개 키를 조회할 수 있습니다."
+sshUnlockTitle: "이 SSH 서명 요청을 승인하려면 잠금을 해제하세요"
 socket: 소켓
 copySSHAuthSock: SSH_AUTH_SOCK 복사
 sshAgentUnavailable: "에이전트를 사용할 수 없음: {reason}"

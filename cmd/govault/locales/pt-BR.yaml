@@ -644,6 +644,13 @@ checkForUpdates: Verificar atualizações
 sshAgent: Agente SSH
 enableSSHAgent: Ativar agente SSH
 enableSSHAgentDetail: Fornece chaves SSH do cofre desbloqueado. Chaves com resolicitação de senha principal não são fornecidas.
+sshSignTitle: "Permitir assinatura SSH?"
+sshSignDescription: "Um cliente do agente SSH está pedindo para assinar com esta chave do cofre. Permita somente se esperava esta solicitação."
+sshSignDeny: "Negar"
+sshSignAllowOnce: "Permitir uma vez"
+sshFollowVault: "Seguir o bloqueio do cofre"
+sshFollowVaultDetail: "Quando desativado, pede autorização antes de cada assinatura. Quando ativado, assina com o cofre desbloqueado e pede para desbloqueá-lo se uma solicitação corresponder a uma chave. As chaves públicas continuam disponíveis para clientes locais do agente enquanto o cofre está bloqueado."
+sshUnlockTitle: "Desbloqueie o cofre para aprovar esta solicitação de assinatura SSH"
 socket: Socket
 copySSHAuthSock: Copiar SSH_AUTH_SOCK
 sshAgentUnavailable: "Agente indisponível: {reason}"
