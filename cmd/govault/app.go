@@ -217,12 +217,7 @@ func (s *DesktopShell) finishSetup() {
 	shell := s
 	clip := s.clipboard
 
-	// The menu bar lists the accounts again when another one is shown.
-	accountID := core.NewMemo(app, func() string { return shell.model.Prefs.Get().AccountID })
-	installApplicationMenu(app, runtime.GOOS, func() { updater.Check(app) }, func() []desktop.MenuItem {
-		accountID.Get()
-		return core.Untracked(app, shell.accountMenu)
-	})
+	installApplicationMenu(app, runtime.GOOS, func() { updater.Check(app) }, shell.accountMenu)
 
 	p := shell.model.Prefs.Get()
 	if runtime.GOOS == "darwin" && p.HideDockIcon && p.ShowTrayIcon {

@@ -940,9 +940,6 @@ func (m *AppModel) UpdatePrefs(fn func(p UserPrefs) UserPrefs) {
 			p, ok := next.OtherAccounts[next.AccountID]
 			if !ok {
 				p = DefaultUserPrefs().AccountPrefs
-				if old.AccountID == "" && next.AccountID != "" {
-					p = next.AccountPrefs
-				}
 			}
 			delete(next.OtherAccounts, next.AccountID)
 			if old.AccountID != "" && next.AccountID != "" {
@@ -2154,49 +2151,48 @@ func (m *AppModel) ToggleBiometric(cx *core.Scope, enable bool) {
 		}
 		return
 	}
-	if !enable {
+	apply := func() {
 		go func() {
-			err := set(false)
+			err := set(enable)
 			m.Scope.Post(func() {
+				if err == nil {
+					m.UpdatePrefs(func(p UserPrefs) UserPrefs {
+						if p.AccountID == id {
+							p.BiometricEnabled = enable
+						} else if account, ok := p.OtherAccounts[id]; ok {
+							p.OtherAccounts = maps.Clone(p.OtherAccounts)
+							account.BiometricEnabled = enable
+							p.OtherAccounts[id] = account
+						}
+						return p
+					})
+				}
 				if !current() {
 					return
 				}
 				if err != nil {
-					m.ShowToast(ui.ToastError, locales.BiometricDisableFailed(m.Scope), m.errorText(err))
-					return
+					title := locales.BiometricDisableFailed(m.Scope)
+					if enable {
+						title = locales.BiometricEnableFailed(m.Scope)
+					}
+					m.ShowToast(ui.ToastError, title, m.errorText(err))
+				} else if enable {
+					m.RefreshBiometricProtection()
+					m.ShowToast(ui.ToastSuccess, locales.BiometricEnabled(m.Scope, m.BiometricLabel()), locales.BiometricEnabledDetail(m.Scope, m.BiometricLabel()))
+				} else {
+					m.ShowToast(ui.ToastInfo, locales.BiometricDisabled(m.Scope, m.BiometricLabel()), "")
 				}
-				m.UpdatePrefs(func(p UserPrefs) UserPrefs {
-					p.BiometricEnabled = false
-					return p
-				})
-				m.ShowToast(ui.ToastInfo, locales.BiometricDisabled(m.Scope, m.BiometricLabel()), "")
 			})
 		}()
+	}
+	if !enable {
+		apply()
 		return
 	}
-
 	m.authenticate(cx, locales.BiometricEnableReason(m.Scope, m.BiometricLabel()), func(res core.BiometricResult) {
-		if res != core.BiometricSuccess {
-			return
+		if res == core.BiometricSuccess {
+			apply()
 		}
-		go func() {
-			err := set(true)
-			m.Scope.Post(func() {
-				if !current() {
-					return
-				}
-				if err != nil {
-					m.ShowToast(ui.ToastError, locales.BiometricEnableFailed(m.Scope), m.errorText(err))
-					return
-				}
-				m.UpdatePrefs(func(p UserPrefs) UserPrefs {
-					p.BiometricEnabled = true
-					return p
-				})
-				m.RefreshBiometricProtection()
-				m.ShowToast(ui.ToastSuccess, locales.BiometricEnabled(m.Scope, m.BiometricLabel()), locales.BiometricEnabledDetail(m.Scope, m.BiometricLabel()))
-			})
-		}()
 	})
 }
 
@@ -2248,6 +2244,9 @@ func (m *AppModel) forgetAccount() {
 // clearUnlockedUI removes everything the unlocked vault put on screen or in
 // memory: drafts, dialogs, revealed secrets, backups and lists.
 func (m *AppModel) clearUnlockedUI() {
+	if m.SyncState.Get() == SyncInProgress {
+		m.SyncState.Set(SyncIdle)
+	}
 	m.resetLocalUnlockUI()
 	m.LockBusy.Set(false)
 	m.FolderDialog.Set(FolderModal{})
@@ -2341,6 +2340,7 @@ func (m *AppModel) clearAuthInputs() {
 }
 
 func (m *AppModel) Logout(cx *core.Scope) {
+	id, attempt := m.Prefs.Get().AccountID, m.Core.AuthAttempt()
 	cx.ShowAlert(core.AlertConfig{
 		Title:   locales.LogOutTitle(m.Scope),
 		Message: locales.LogOutMessage(m.Scope),
@@ -2350,16 +2350,15 @@ func (m *AppModel) Logout(cx *core.Scope) {
 		},
 		Cancelable: true,
 	}, func(idx int) {
-		if idx != 1 {
+		if idx != 1 || id != m.Prefs.Get().AccountID || attempt != m.Core.AuthAttempt() {
 			return
 		}
 		m.RevokePending()
 		if m.Hooks.SSHAgent != nil {
 			m.Hooks.SSHAgent.Clear()
 		}
-		id := m.Prefs.Get().AccountID
 		secrets := m.Hooks.Secrets
-		ctx := state.WithAuthAttempt(context.Background(), m.Core.AuthAttempt())
+		ctx := state.WithAuthAttempt(context.Background(), attempt)
 		go func() {
 			err := m.Core.Logout(ctx, secrets)
 			m.Scope.Post(func() {

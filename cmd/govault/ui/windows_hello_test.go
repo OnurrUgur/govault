@@ -166,7 +166,8 @@ func TestHelloWindowCloseAndReopen(t *testing.T) {
 	app.Post(func() {
 		app.BiometricAnswer = core.BiometricSuccess
 		m.BiometricKind.Set(core.BiometricWindowsHello)
-		m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "acct-1"; p.BiometricEnabled = true; return p })
+		m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "acct-1"; return p })
+		m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.BiometricEnabled = true; return p })
 		w := open()
 		m.UnlockWithBiometric(window)
 		if m.pendingBiometric == nil || !m.LockBusy.Get() {
@@ -204,8 +205,8 @@ func TestNativeHelloWindowCloseAndReopen(t *testing.T) {
 		app.Post(func() {
 			open()
 			m.BiometricKind.Set(core.BiometricWindowsHello)
+			m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "acct-1"; return p })
 			m.UpdatePrefs(func(p UserPrefs) UserPrefs {
-				p.AccountID = "acct-1"
 				p.PersistentHello = true
 				p.BiometricEnabled = true
 				return p
@@ -262,7 +263,8 @@ func TestPendingHelloCannotUnlockAnotherSession(t *testing.T) {
 			app.Post(func() {
 				m.BiometricKind.Set(core.BiometricWindowsHello)
 				app.BiometricAnswer = core.BiometricSuccess
-				m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "acct-1"; p.BiometricEnabled = true; return p })
+				m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "acct-1"; return p })
+				m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.BiometricEnabled = true; return p })
 				m.UnlockWithBiometric(root)
 				switch change {
 				case "account":
@@ -289,7 +291,8 @@ func TestHelloRepromptConfinedToOneAccountAndLock(t *testing.T) {
 		app.Post(func() {
 			app.BiometricAnswer = core.BiometricSuccess
 			m.BiometricKind.Set(core.BiometricWindowsHello)
-			m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "acct-1"; p.BiometricEnabled = true; return p })
+			m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "acct-1"; return p })
+			m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.BiometricEnabled = true; return p })
 			gate := func() { m.GateReprompt(root, &state.Cipher{Reprompt: 1}, "test", func() { calls++ }) }
 			gate()
 			gate()

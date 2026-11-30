@@ -25,7 +25,8 @@ func TestDelayedTouchIDDisableStaysWithInitiatingAccount(t *testing.T) {
 			return &AccountSnapshotMeta{AccountID: id}, nil
 		}})
 		app.Post(func() {
-			m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "A"; p.BiometricEnabled = true; return p })
+			m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "A"; return p })
+			m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.BiometricEnabled = true; return p })
 			m.ToggleBiometric(cx, false)
 		})
 		app.Settle()
@@ -42,6 +43,9 @@ func TestDelayedTouchIDDisableStaysWithInitiatingAccount(t *testing.T) {
 		app.Settle()
 		if !m.Prefs.Get().BiometricEnabled {
 			t.Fatal("late disable changed B's opt-in")
+		}
+		if a, ok := m.Prefs.Get().OtherAccounts["A"]; !ok || a.BiometricEnabled {
+			t.Fatal("late disable did not update A's opt-in")
 		}
 	})
 }
@@ -76,6 +80,57 @@ func TestAccountPrefsV1AcrossRestart(t *testing.T) {
 		}
 	})
 	app.Settle()
+}
+
+func TestUnseenAccountDoesNotInheritLoggedOutFlatPrefs(t *testing.T) {
+	app, m, _ := startSecurityApp(t, newMockVaultService(state.StatusLocked), PlatformHooks{})
+	var legacy UserPrefs
+	if err := json.Unmarshal([]byte(`{"accountId":"","autoLockMinutes":0,"biometricEnabled":true,"sshAgentEnabled":true}`), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	app.Post(func() {
+		_ = m.Prefs.Set(legacy)
+		m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "B"; return p })
+	})
+	app.Settle()
+	if p := m.Prefs.Get(); p.AccountPrefs != DefaultUserPrefs().AccountPrefs {
+		t.Errorf("new account inherited stale settings: %+v", p.AccountPrefs)
+	}
+}
+
+func TestLogoutConfirmationDoesNotFollowAccountOrSession(t *testing.T) {
+	for _, change := range []string{"account", "session"} {
+		t.Run(change, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				svc := newMockVaultService(state.StatusLocked)
+				app, m, cx := startSecurityApp(t, svc, PlatformHooks{})
+				app.OnAlert = func(core.AlertConfig) int {
+					if change == "account" {
+						m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "B"; return p })
+					} else {
+						svc.RevokeAuthAttempts()
+					}
+					return 1
+				}
+				app.Post(func() { m.UpdatePrefs(func(p UserPrefs) UserPrefs { p.AccountID = "A"; return p }); m.Logout(cx) })
+				app.Settle()
+				synctest.Wait()
+				app.Settle()
+				if svc.Status() != state.StatusLocked {
+					t.Fatal("stale confirmation logged out the current vault")
+				}
+			})
+		})
+	}
+}
+
+func TestLockClearsInProgressSync(t *testing.T) {
+	app, m, _ := startSecurityApp(t, newMockVaultService(state.StatusUnlocked), PlatformHooks{})
+	app.Post(func() { m.SyncState.Set(SyncInProgress); m.Lock() })
+	app.Settle()
+	if got := m.SyncState.Get(); got != SyncIdle {
+		t.Fatalf("sync state after lock = %v", got)
+	}
 }
 
 func TestLogoutSelectsOnlyRemainingVault(t *testing.T) {

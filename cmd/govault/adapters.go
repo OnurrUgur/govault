@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -177,39 +176,9 @@ func DiscoverAccountSnapshot(dataDir, preferredAccountID string) *govaultui.Acco
 	return govaultui.PreferredSnapshot(ListAccountSnapshots(dataDir), preferredAccountID)
 }
 
-type snapshotMetaHeader struct {
-	SchemaVersion int              `json:"schemaVersion"`
-	AccountID     string           `json:"accountId"`
-	ServerURL     string           `json:"serverUrl"`
-	Email         string           `json:"email"`
-	KDF           crypto.KDFConfig `json:"kdf"`
-	LastSyncAt    time.Time        `json:"lastSyncAt"`
-}
-
-func loadSnapshotMetaFile(path string) (govaultui.AccountSnapshotMeta, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return govaultui.AccountSnapshotMeta{}, err
-	}
-	var hdr snapshotMetaHeader
-	if err := json.Unmarshal(data, &hdr); err != nil {
-		return govaultui.AccountSnapshotMeta{}, err
-	}
-	if hdr.SchemaVersion != store.CurrentSchemaVersion {
-		return govaultui.AccountSnapshotMeta{}, store.ErrInvalidSnapshot
-	}
-	kdf := hdr.KDF
-	return govaultui.AccountSnapshotMeta{
-		AccountID:  hdr.AccountID,
-		ServerURL:  hdr.ServerURL,
-		Email:      hdr.Email,
-		KDF:        &kdf,
-		LastSyncAt: hdr.LastSyncAt,
-	}, nil
-}
-
 // ListAccountSnapshots orders valid vaults by newest file, then by account ID.
 func ListAccountSnapshots(dataDir string) []govaultui.AccountSnapshotMeta {
+	fs := store.NewFileStore(dataDir)
 	entries, _ := os.ReadDir(dataDir)
 	var out []govaultui.AccountSnapshotMeta
 	modified := make(map[string]time.Time)
@@ -219,19 +188,17 @@ func ListAccountSnapshots(dataDir string) []govaultui.AccountSnapshotMeta {
 			continue
 		}
 		id := strings.TrimSuffix(strings.TrimPrefix(name, "vault_"), ".enc.json")
-		if id == "" || strings.Contains(id, "..") || strings.ContainsAny(id, `/\`) {
-			continue
-		}
 		info, err := entry.Info()
 		if err != nil {
 			continue
 		}
-		meta, err := loadSnapshotMetaFile(filepath.Join(dataDir, name))
-		if err != nil || meta.AccountID != id {
+		snap, err := fs.LoadSnapshot(id)
+		if err != nil {
 			continue
 		}
 		modified[id] = info.ModTime()
-		out = append(out, meta)
+		kdf := snap.KDF
+		out = append(out, govaultui.AccountSnapshotMeta{AccountID: id, Email: snap.Email, ServerURL: snap.ServerURL, KDF: &kdf, LastSyncAt: snap.LastSyncAt})
 	}
 	slices.SortFunc(out, func(a, b govaultui.AccountSnapshotMeta) int {
 		if c := modified[b.AccountID].Compare(modified[a.AccountID]); c != 0 {

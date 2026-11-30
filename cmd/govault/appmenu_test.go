@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -163,6 +164,44 @@ func TestAccountMenuInMenuBarAndTray(t *testing.T) {
 	}
 }
 
+func TestApplicationMenuTracksUnlockedAccountAndSavedMembership(t *testing.T) {
+	accounts := []govaultui.AccountSnapshotMeta{{AccountID: "A", Email: "alice@example.com"}}
+	shell := &DesktopShell{}
+	testApp := nsgotest.StartApp(t, func(cx *core.Scope) {
+		shell.scope = cx
+		shell.model = govaultui.NewAppModel(cx, demo.NewService(state.StatusLocked), govaultui.PlatformHooks{
+			ListAccounts:  func() []govaultui.AccountSnapshotMeta { return accounts },
+			SwitchAccount: func(string) (*govaultui.AccountSnapshotMeta, error) { panic("unexpected selection") },
+		})
+		shell.model.SyncAccountMetaFromSnapshot()
+		installApplicationMenu(cx, "darwin", func() {}, shell.accountMenu)
+	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS, Locale: "en-US"}))
+	items := func() []nsgotest.MenuItem {
+		for _, item := range testApp.Menu {
+			if item.Label == locales.In("en").Account() {
+				return item.Items
+			}
+		}
+		t.Fatal("Account menu missing")
+		return nil
+	}
+	testApp.Settle()
+	locked := items()[0].Icon
+	testApp.Post(func() { shell.model.LockState.Set(state.StatusUnlocked) })
+	testApp.Settle()
+	if reflect.DeepEqual(locked, items()[0].Icon) {
+		t.Fatal("unlock did not update the account icon")
+	}
+	testApp.Post(func() {
+		accounts = append(accounts, govaultui.AccountSnapshotMeta{AccountID: "B", Email: "bob@example.com"})
+		shell.model.SyncAccountMetaFromSnapshot()
+	})
+	testApp.Settle()
+	if got := items(); len(got) != 4 || got[1].Label != "bob@example.com" || !got[0].Checked {
+		t.Fatalf("menu after saving B: %+v", got)
+	}
+}
+
 func TestListAccountSnapshotsHandlesGlobDirAndTieBreaks(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "vault[data]")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -190,6 +229,14 @@ func TestListAccountSnapshotsHandlesGlobDirAndTieBreaks(t *testing.T) {
 	}
 	newest := stamp.Add(time.Hour)
 	if err := os.Chtimes(filepath.Join(dir, "vault_acct-b.enc.json"), newest, newest); err != nil {
+		t.Fatal(err)
+	}
+	// The metadata header is valid, but the vault itself cannot be loaded.
+	bad := filepath.Join(dir, "vault_broken.enc.json")
+	if err := os.WriteFile(bad, []byte(`{"schemaVersion":1,"accountId":"broken","revisionDate":123}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(bad, newest.Add(time.Hour), newest.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if got := DiscoverAccountSnapshot(dir, "missing"); got == nil || got.AccountID != "acct-b" {
