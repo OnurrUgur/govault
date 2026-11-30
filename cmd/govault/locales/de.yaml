@@ -1,3 +1,9 @@
+globalShortcut: "Globales Tastenkürzel zum Ein-/Ausblenden"
+recordShortcut: "Tastenkürzel aufnehmen"
+pressShortcut: "Tastenkombination drücken (Esc zum Abbrechen)"
+shortcutPending: "Warten auf die Registrierung des Tastenkürzels…"
+shortcutTaken: "Tastenkürzel bereits belegt"
+shortcutUnsupported: "Tastenkürzel nicht unterstützt"
 # GoVault German (de) message catalog.
 
 # Common words

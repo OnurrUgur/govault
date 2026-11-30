@@ -1,3 +1,9 @@
+globalShortcut: "Atalho global para mostrar ou ocultar"
+recordShortcut: "Gravar atalho"
+pressShortcut: "Pressione uma combinação (Esc para cancelar)"
+shortcutPending: "Aguardando o registro do atalho…"
+shortcutTaken: "Atalho já em uso"
+shortcutUnsupported: "Atalho não compatível"
 # GoVault Brazilian Portuguese (pt-BR) message catalog.
 
 # Common words

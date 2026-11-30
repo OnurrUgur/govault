@@ -1,3 +1,9 @@
+globalShortcut: "顯示或隱藏視窗的全域快速鍵"
+recordShortcut: "錄製快速鍵"
+pressShortcut: "按下組合鍵（Esc 取消）"
+shortcutPending: "正在等待註冊快速鍵…"
+shortcutTaken: "快速鍵已被占用"
+shortcutUnsupported: "不支援此快速鍵"
 # GoVault Traditional Chinese - Taiwan (zh-Hant) message catalog.
 
 # Common words

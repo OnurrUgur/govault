@@ -39,10 +39,11 @@ type DesktopShell struct {
 	service   *state.Service
 	model     *govaultui.AppModel
 
-	mainWin   *desktop.Window
-	winTrack  *govaultui.WindowTracker
-	trayScope *core.Scope
-	tray      trayIcon
+	mainWin     *desktop.Window
+	windowScope *core.Scope
+	winTrack    *govaultui.WindowTracker
+	trayScope   *core.Scope
+	tray        trayIcon
 	// newTray adds the tray icon; tests record it instead.
 	newTray func(cx *core.Scope, opts desktop.TrayOptions) trayIcon
 
@@ -212,6 +213,7 @@ func (s *DesktopShell) finishSetup() {
 		desktop.SetDockVisible(app, false)
 	}
 	shell.SetTrayVisible(p.ShowTrayIcon)
+	shell.model.BindGlobalShortcut(app, shell.toggleMainWindow)
 
 	desktop.OnReopen(app, shell.OpenMainWindow)
 
@@ -291,6 +293,20 @@ func (s *DesktopShell) trayMenu() []desktop.MenuItem {
 	return items
 }
 
+func (s *DesktopShell) toggleMainWindow() {
+	cx := s.windowScope
+	if cx != nil && s.mainWin.Visible() && !desktop.Minimized(cx) && cx.Env().Lifecycle() == core.LifecycleActive {
+		if cx.Env().OS() != core.OSMacOS && !s.model.Prefs.Get().ShowTrayIcon {
+			desktop.MinimizeWindow(cx)
+		} else {
+			s.mainWin.Hide()
+		}
+		return
+	}
+	s.OpenMainWindow()
+	s.scope.Post(s.model.FocusShortcutTarget)
+}
+
 func (s *DesktopShell) OpenMainWindow() {
 	if s.mainWin != nil && !s.mainWin.Closed() {
 		s.mainWin.Focus()
@@ -311,6 +327,8 @@ func (s *DesktopShell) OpenMainWindow() {
 			MinHeight: govaultui.MainWindowMinHeight,
 		},
 	}, func(cx *core.Scope) core.Node {
+		s.windowScope = cx
+		cx.Cleanup(func() { s.windowScope = nil })
 		win := desktop.CurrentWindow(cx)
 		if runtime.GOOS != "darwin" {
 			desktop.SetMenuBar(cx, desktop.MenuBarAutoHide)

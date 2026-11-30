@@ -17,6 +17,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/txchen/govault/cmd/govault/clitool"
 	"github.com/txchen/govault/cmd/govault/locales"
@@ -76,6 +77,8 @@ type UserPrefs struct {
 	ClipboardClearSeconds int                   `json:"clipboardClearSeconds"`
 	LaunchAtLogin         bool                  `json:"launchAtLogin"`
 	HideDockIcon          bool                  `json:"hideDockIcon"`
+	GlobalHotkeyEnabled   bool                  `json:"globalHotkeyEnabled"`
+	GlobalShortcut        string                `json:"globalShortcut"`
 	ShowTrayIcon          bool                  `json:"showTrayIcon"`
 	SidebarWidth          float32               `json:"sidebarWidth"`
 	ListWidth             float32               `json:"listWidth"`
@@ -397,8 +400,10 @@ type AppModel struct {
 	Hooks PlatformHooks
 	Prefs *core.Persisted[UserPrefs]
 
-	LockState *core.Signal[state.LockStatus]
-	SyncState *core.Signal[SyncStatus]
+	RecordingShortcut *core.Signal[bool]
+	shortcutHandle    *core.Signal[*desktop.HotKey]
+	LockState         *core.Signal[state.LockStatus]
+	SyncState         *core.Signal[SyncStatus]
 	// LocalOnly: the vault is open but its saved sign-in could not be
 	// validated, so it does not sync until the user signs in again.
 	LocalOnly *core.Signal[bool]
@@ -624,6 +629,8 @@ func NewAppModel(app *core.Scope, coreSvc state.VaultService, hooks PlatformHook
 		Core:                coreSvc,
 		Hooks:               hooks,
 		Prefs:               prefs,
+		RecordingShortcut:   core.NewSignal(app, false),
+		shortcutHandle:      core.NewSignal[*desktop.HotKey](app, nil),
 		LockState:           core.NewSignal(app, coreSvc.Status()),
 		SyncState:           core.NewSignal(app, SyncIdle),
 		LocalOnly:           core.NewSignal(app, false),

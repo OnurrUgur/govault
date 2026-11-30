@@ -1,3 +1,9 @@
+globalShortcut: "Глобальное сочетание для показа и скрытия окна"
+recordShortcut: "Записать сочетание"
+pressShortcut: "Нажмите сочетание клавиш (Esc для отмены)"
+shortcutPending: "Ожидание регистрации сочетания клавиш…"
+shortcutTaken: "Сочетание уже используется"
+shortcutUnsupported: "Сочетание не поддерживается"
 # GoVault Russian (ru) message catalog.
 
 # Common words

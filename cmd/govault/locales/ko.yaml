@@ -1,3 +1,9 @@
+globalShortcut: "표시 및 숨기기 전역 단축키"
+recordShortcut: "단축키 기록"
+pressShortcut: "조합 키를 누르세요 (Esc로 취소)"
+shortcutPending: "단축키 등록을 기다리는 중…"
+shortcutTaken: "이미 사용 중인 단축키"
+shortcutUnsupported: "지원하지 않는 단축키"
 # GoVault Korean (ko) message catalog.
 
 # Common words

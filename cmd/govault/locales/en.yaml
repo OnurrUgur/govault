@@ -1,3 +1,9 @@
+globalShortcut: "Show/hide global shortcut"
+recordShortcut: "Record shortcut"
+pressShortcut: "Press a modified key (Esc to cancel)"
+shortcutPending: "Waiting for shortcut registration…"
+shortcutTaken: "Shortcut already in use"
+shortcutUnsupported: "Shortcut not supported"
 # GoVault's messages in English, the source language. docs/i18n.md explains
 # how to translate them.
 

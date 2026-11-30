@@ -1,3 +1,9 @@
+globalShortcut: "Raccourci global pour afficher ou masquer"
+recordShortcut: "Enregistrer un raccourci"
+pressShortcut: "Appuyez sur une combinaison (Échap pour annuler)"
+shortcutPending: "En attente de l’enregistrement du raccourci…"
+shortcutTaken: "Raccourci déjà utilisé"
+shortcutUnsupported: "Raccourci non pris en charge"
 # GoVault French (fr) message catalog.
 
 # Common words

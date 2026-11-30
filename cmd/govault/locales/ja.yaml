@@ -1,3 +1,9 @@
+globalShortcut: "表示・非表示のグローバルショートカット"
+recordShortcut: "ショートカットを記録"
+pressShortcut: "修飾キーと他のキーを押す（Escでキャンセル）"
+shortcutPending: "ショートカットの登録を待っています…"
+shortcutTaken: "使用中のショートカットです"
+shortcutUnsupported: "対応していないショートカットです"
 # GoVault Japanese (ja) message catalog.
 
 # Common words

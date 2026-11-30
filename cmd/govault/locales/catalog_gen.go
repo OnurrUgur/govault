@@ -1794,7 +1794,13 @@ var supplied = map[string]Translation{}
 
 // The indexes of the messages without arguments in the tables.
 const (
-	textCancel = iota
+	textGlobalShortcut = iota
+	textRecordShortcut
+	textPressShortcut
+	textShortcutPending
+	textShortcutTaken
+	textShortcutUnsupported
+	textCancel
 	textSave
 	textDelete
 	textRemove
@@ -2385,6 +2391,12 @@ const (
 // keyOfText is the key of the message without arguments at each
 // index, by which Supply reads a Translation's Texts.
 var keyOfText = [numTexts]string{
+	"globalShortcut",
+	"recordShortcut",
+	"pressShortcut",
+	"shortcutPending",
+	"shortcutTaken",
+	"shortcutUnsupported",
 	"cancel",
 	"save",
 	"delete",
@@ -2974,6 +2986,12 @@ var keyOfText = [numTexts]string{
 
 // textsEn are the messages without arguments in en.
 var textsEn = i18n.NewTexts(""+
+	"Show/hide global shortcut"+
+	"Record shortcut"+
+	"Press a modified key (Esc to cancel)"+
+	"Waiting for shortcut registration…"+
+	"Shortcut already in use"+
+	"Shortcut not supported"+
 	"Cancel"+
 	"Save"+
 	"Delete"+
@@ -3560,6 +3578,12 @@ var textsEn = i18n.NewTexts(""+
 	"Duplicates"+
 	"The move did not finish",
 	[]uint16{
+		25,
+		15,
+		36,
+		36,
+		23,
+		22,
 		6,
 		4,
 		6,
@@ -4149,6 +4173,12 @@ var textsEn = i18n.NewTexts(""+
 
 // textsDe are the messages without arguments in de.
 var textsDe = i18n.NewTexts(""+
+	"Globales Tastenkürzel zum Ein-/Ausblenden"+
+	"Tastenkürzel aufnehmen"+
+	"Tastenkombination drücken (Esc zum Abbrechen)"+
+	"Warten auf die Registrierung des Tastenkürzels…"+
+	"Tastenkürzel bereits belegt"+
+	"Tastenkürzel nicht unterstützt"+
 	"Abbrechen"+
 	"Speichern"+
 	"Löschen"+
@@ -4735,6 +4765,12 @@ var textsDe = i18n.NewTexts(""+
 	"Duplikate"+
 	"Verschieben nicht abgeschlossen",
 	[]uint16{
+		42,
+		23,
+		46,
+		50,
+		28,
+		32,
 		9,
 		9,
 		8,
@@ -5324,6 +5360,12 @@ var textsDe = i18n.NewTexts(""+
 
 // textsEs are the messages without arguments in es.
 var textsEs = i18n.NewTexts(""+
+	"Atajo global para mostrar u ocultar"+
+	"Grabar atajo"+
+	"Pulsa una combinación (Esc para cancelar)"+
+	"Esperando el registro del atajo…"+
+	"Atajo ya en uso"+
+	"Atajo no compatible"+
 	"Cancelar"+
 	"Guardar"+
 	"Eliminar"+
@@ -5910,6 +5952,12 @@ var textsEs = i18n.NewTexts(""+
 	"Duplicados"+
 	"El traslado no finalizó",
 	[]uint16{
+		35,
+		12,
+		42,
+		34,
+		15,
+		19,
 		8,
 		7,
 		8,
@@ -6499,6 +6547,12 @@ var textsEs = i18n.NewTexts(""+
 
 // textsFr are the messages without arguments in fr.
 var textsFr = i18n.NewTexts(""+
+	"Raccourci global pour afficher ou masquer"+
+	"Enregistrer un raccourci"+
+	"Appuyez sur une combinaison (Échap pour annuler)"+
+	"En attente de l’enregistrement du raccourci…"+
+	"Raccourci déjà utilisé"+
+	"Raccourci non pris en charge"+
 	"Annuler"+
 	"Enregistrer"+
 	"Supprimer"+
@@ -7085,6 +7139,12 @@ var textsFr = i18n.NewTexts(""+
 	"Doublons"+
 	"Le déplacement ne s’est pas terminé",
 	[]uint16{
+		41,
+		24,
+		49,
+		48,
+		25,
+		28,
 		7,
 		11,
 		9,
@@ -7674,6 +7734,12 @@ var textsFr = i18n.NewTexts(""+
 
 // textsJa are the messages without arguments in ja.
 var textsJa = i18n.NewTexts(""+
+	"表示・非表示のグローバルショートカット"+
+	"ショートカットを記録"+
+	"修飾キーと他のキーを押す（Escでキャンセル）"+
+	"ショートカットの登録を待っています…"+
+	"使用中のショートカットです"+
+	"対応していないショートカットです"+
 	"キャンセル"+
 	"保存"+
 	"削除"+
@@ -8260,6 +8326,12 @@ var textsJa = i18n.NewTexts(""+
 	"重複"+
 	"移動が完了しませんでした",
 	[]uint16{
+		57,
+		30,
+		63,
+		54,
+		39,
+		48,
 		15,
 		6,
 		6,
@@ -8849,6 +8921,12 @@ var textsJa = i18n.NewTexts(""+
 
 // textsKo are the messages without arguments in ko.
 var textsKo = i18n.NewTexts(""+
+	"표시 및 숨기기 전역 단축키"+
+	"단축키 기록"+
+	"조합 키를 누르세요 (Esc로 취소)"+
+	"단축키 등록을 기다리는 중…"+
+	"이미 사용 중인 단축키"+
+	"지원하지 않는 단축키"+
 	"취소"+
 	"저장"+
 	"삭제"+
@@ -9435,6 +9513,12 @@ var textsKo = i18n.NewTexts(""+
 	"중복"+
 	"이동이 완료되지 않음",
 	[]uint16{
+		37,
+		16,
+		42,
+		39,
+		30,
+		29,
 		6,
 		6,
 		6,
@@ -10024,6 +10108,12 @@ var textsKo = i18n.NewTexts(""+
 
 // textsPtBR are the messages without arguments in pt-BR.
 var textsPtBR = i18n.NewTexts(""+
+	"Atalho global para mostrar ou ocultar"+
+	"Gravar atalho"+
+	"Pressione uma combinação (Esc para cancelar)"+
+	"Aguardando o registro do atalho…"+
+	"Atalho já em uso"+
+	"Atalho não compatível"+
 	"Cancelar"+
 	"Salvar"+
 	"Excluir"+
@@ -10610,6 +10700,12 @@ var textsPtBR = i18n.NewTexts(""+
 	"Duplicados"+
 	"A movimentação não terminou",
 	[]uint16{
+		37,
+		13,
+		46,
+		34,
+		17,
+		23,
 		8,
 		6,
 		7,
@@ -11199,6 +11295,12 @@ var textsPtBR = i18n.NewTexts(""+
 
 // textsRu are the messages without arguments in ru.
 var textsRu = i18n.NewTexts(""+
+	"Глобальное сочетание для показа и скрытия окна"+
+	"Записать сочетание"+
+	"Нажмите сочетание клавиш (Esc для отмены)"+
+	"Ожидание регистрации сочетания клавиш…"+
+	"Сочетание уже используется"+
+	"Сочетание не поддерживается"+
 	"Отмена"+
 	"Сохранить"+
 	"Удалить"+
@@ -11785,6 +11887,12 @@ var textsRu = i18n.NewTexts(""+
 	"Дубликаты"+
 	"Перемещение не завершено",
 	[]uint16{
+		86,
+		35,
+		72,
+		74,
+		50,
+		52,
 		12,
 		18,
 		14,
@@ -12374,6 +12482,12 @@ var textsRu = i18n.NewTexts(""+
 
 // textsZhHans are the messages without arguments in zh-Hans.
 var textsZhHans = i18n.NewTexts(""+
+	"显示或隐藏窗口的全局快捷键"+
+	"录制快捷键"+
+	"按下组合键（Esc 取消）"+
+	"正在等待注册快捷键…"+
+	"快捷键已被占用"+
+	"不支持此快捷键"+
 	"取消"+
 	"保存"+
 	"删除"+
@@ -12960,6 +13074,12 @@ var textsZhHans = i18n.NewTexts(""+
 	"重复项"+
 	"移动未完成",
 	[]uint16{
+		39,
+		15,
+		31,
+		30,
+		21,
+		21,
 		6,
 		6,
 		6,
@@ -13549,6 +13669,12 @@ var textsZhHans = i18n.NewTexts(""+
 
 // textsZhHant are the messages without arguments in zh-Hant.
 var textsZhHant = i18n.NewTexts(""+
+	"顯示或隱藏視窗的全域快速鍵"+
+	"錄製快速鍵"+
+	"按下組合鍵（Esc 取消）"+
+	"正在等待註冊快速鍵…"+
+	"快速鍵已被占用"+
+	"不支援此快速鍵"+
 	"取消"+
 	"儲存"+
 	"刪除"+
@@ -14135,6 +14261,12 @@ var textsZhHant = i18n.NewTexts(""+
 	"重複項目"+
 	"移動未完成",
 	[]uint16{
+		39,
+		15,
+		31,
+		30,
+		21,
+		21,
 		6,
 		6,
 		6,
@@ -15158,6 +15290,48 @@ func (msgs Messages) arg(s string) string {
 	}
 	return s
 }
+
+// GlobalShortcut says "Show/hide global shortcut"
+// in the language the app shows under cx.
+func GlobalShortcut(cx *core.Scope) string { return For(cx).GlobalShortcut() }
+
+// GlobalShortcut is the package's GlobalShortcut in the language of msgs.
+func (msgs Messages) GlobalShortcut() string { return msgs.text(textGlobalShortcut) }
+
+// RecordShortcut says "Record shortcut"
+// in the language the app shows under cx.
+func RecordShortcut(cx *core.Scope) string { return For(cx).RecordShortcut() }
+
+// RecordShortcut is the package's RecordShortcut in the language of msgs.
+func (msgs Messages) RecordShortcut() string { return msgs.text(textRecordShortcut) }
+
+// PressShortcut says "Press a modified key (Esc to cancel)"
+// in the language the app shows under cx.
+func PressShortcut(cx *core.Scope) string { return For(cx).PressShortcut() }
+
+// PressShortcut is the package's PressShortcut in the language of msgs.
+func (msgs Messages) PressShortcut() string { return msgs.text(textPressShortcut) }
+
+// ShortcutPending says "Waiting for shortcut registration…"
+// in the language the app shows under cx.
+func ShortcutPending(cx *core.Scope) string { return For(cx).ShortcutPending() }
+
+// ShortcutPending is the package's ShortcutPending in the language of msgs.
+func (msgs Messages) ShortcutPending() string { return msgs.text(textShortcutPending) }
+
+// ShortcutTaken says "Shortcut already in use"
+// in the language the app shows under cx.
+func ShortcutTaken(cx *core.Scope) string { return For(cx).ShortcutTaken() }
+
+// ShortcutTaken is the package's ShortcutTaken in the language of msgs.
+func (msgs Messages) ShortcutTaken() string { return msgs.text(textShortcutTaken) }
+
+// ShortcutUnsupported says "Shortcut not supported"
+// in the language the app shows under cx.
+func ShortcutUnsupported(cx *core.Scope) string { return For(cx).ShortcutUnsupported() }
+
+// ShortcutUnsupported is the package's ShortcutUnsupported in the language of msgs.
+func (msgs Messages) ShortcutUnsupported() string { return msgs.text(textShortcutUnsupported) }
 
 // Cancel says "Cancel"
 // in the language the app shows under cx.
