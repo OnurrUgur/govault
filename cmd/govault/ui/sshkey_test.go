@@ -8,6 +8,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/txchen/govault/internal/vaultcore/api"
 	"github.com/txchen/govault/internal/vaultcore/gen"
 	"github.com/txchen/govault/internal/vaultcore/sshagent"
@@ -122,6 +123,7 @@ func TestSSHApprovalDialog(t *testing.T) {
 	}, nsgotest.Size(1100, 760))
 
 	request := sshagent.SignRequest{Comment: "Deploy Key", Fingerprint: "SHA256:test-fingerprint"}
+	var late func()
 	for _, action := range []string{"allow", "deny", "escape", "timeout"} {
 		t.Run(action, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -131,6 +133,18 @@ func TestSSHApprovalDialog(t *testing.T) {
 			app.WaitFor("id:ssh-sign-approval", 2*time.Second)
 			app.Find("text:Deploy Key")
 			app.Find("text:SHA256:test-fingerprint")
+			if late != nil {
+				app.Post(late)
+				app.Settle()
+				if model.sshApproval.Get() == nil {
+					t.Fatal("stale callback resolved current prompt")
+				}
+			}
+			app.Post(func() {
+				dialog := approvalDialogFor(model.Scope, model, model.sshApproval.Get())
+				late = dialog.Footer[1].(ui.Button).OnPress
+			})
+			app.Settle()
 			switch action {
 			case "allow", "deny":
 				app.Press("id:ssh-sign-" + action)
@@ -192,6 +206,12 @@ func TestSSHApprovalFollowsVault(t *testing.T) {
 	}
 	check(start(false), true)
 
+	app.Post(model.Lock)
+	app.WaitFor("id:lock-screen", 2*time.Second)
+	app.Type("id:lock-password", "master-password")
+	check(start(true), false)
+	app.Key("enter")
+	app.WaitUntil(2*time.Second, func() bool { return model.LockState.Get() == state.StatusUnlocked })
 	app.Post(model.Lock)
 	app.WaitFor("id:lock-screen", 2*time.Second)
 	pending := start(true)

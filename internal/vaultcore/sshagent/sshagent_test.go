@@ -225,7 +225,15 @@ func TestFollowVault(t *testing.T) {
 	if _, err := client.Sign(list[0], data); err == nil {
 		t.Fatal("signed with a parked public identity before unlocking")
 	}
-	<-requests
+	expectRequest := func() {
+		t.Helper()
+		select {
+		case <-requests:
+		default:
+			t.Fatal("missing signing request")
+		}
+	}
+	expectRequest()
 	reload <- keys
 	sig, err := client.Sign(list[0], data)
 	if err != nil || list[0].Verify(data, sig) != nil {
@@ -240,7 +248,7 @@ func TestFollowVault(t *testing.T) {
 	if _, err := client.Sign(list[0], data); err == nil {
 		t.Fatal("signed with a key that was unavailable after unlocking")
 	}
-	<-requests
+	expectRequest()
 
 	srv.SetKeys(keys, true)
 	srv.Lock()
