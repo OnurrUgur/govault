@@ -13,13 +13,14 @@ import (
 )
 
 type helloStore struct {
-	dir     string
-	server  func(string) string
-	create  func(helloAccount, []byte, []byte, string) error
-	decrypt func(helloAccount, []byte, string) ([]byte, error)
-	remove  func(helloAccount, []byte) error
-	mu      sync.Mutex
-	epoch   uint64
+	dir        string
+	diagnostic func(string, error)
+	server     func(string) string
+	create     func(helloAccount, []byte, []byte, string) error
+	decrypt    func(helloAccount, []byte, string) ([]byte, error)
+	remove     func(helloAccount, []byte) error
+	mu         sync.Mutex
+	epoch      uint64
 }
 
 func (s *helloStore) envelope(a helloAccount) string {
@@ -45,7 +46,12 @@ func readHello(path string, limit int64) ([]byte, error) {
 	defer f.Close()
 	return io.ReadAll(io.LimitReader(f, limit+1))
 }
-func (s *helloStore) unlock(id, reason string) ([]byte, error) {
+func (s *helloStore) unlock(id, reason string) (raw []byte, err error) {
+	defer func() {
+		if err != nil && s.diagnostic != nil {
+			s.diagnostic("unlock", err)
+		}
+	}()
 	a, err := helloAccountFor(s.server(id), id)
 	if err != nil {
 		return nil, err
@@ -80,11 +86,11 @@ func (s *helloStore) revoke(id string) error {
 	}
 	candidates := map[string]func() error{}
 	add := func(a helloAccount, e []byte) error {
-		name, err := a.keyName(e)
+		_, err := a.keyName(e)
 		if err != nil {
 			return err
 		}
-		candidates[name] = func() error { return s.remove(a, e) }
+		candidates[string(e[:helloHeaderSize])] = func() error { return s.remove(a, e) }
 		return nil
 	}
 	receipt := s.receipt(id)
@@ -93,12 +99,22 @@ func (s *helloStore) revoke(id string) error {
 		if len(data) <= 16 || len(data) > 8192 {
 			return errors.New("invalid Windows Hello revocation receipt")
 		}
-		a, err := helloAccountFor(string(data[16:]), id)
+		// New receipts separate the candidate ID and server with NUL.
+		server := data[16:]
+		legacy := server[0] != 0
+		if !legacy {
+			server = server[1:]
+		}
+		a, err := helloAccountFor(string(server), id)
 		if err != nil {
 			return err
 		}
 		accounts[a] = true
-		if err := add(a, a.header(data[:16])); err != nil {
+		header := a.header(data[:16])
+		if legacy {
+			header[4] = 1
+		}
+		if err := add(a, header); err != nil {
 			return err
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -141,6 +157,12 @@ func publishHello(path string, data []byte) error {
 	return os.Link(f.Name(), path)
 }
 func (s *helloStore) enroll(id string, raw []byte, reason string, commit func(func() error) error) (err error) {
+	step := "identity"
+	defer func() {
+		if err != nil && s.diagnostic != nil {
+			s.diagnostic(step, err)
+		}
+	}()
 	server := s.server(id)
 	if server == "" && id != "" && !s.hasReceipt(id) {
 		return govaultui.ErrHelloUnsupported
@@ -149,7 +171,7 @@ func (s *helloStore) enroll(id string, raw []byte, reason string, commit func(fu
 	if err != nil {
 		return err
 	}
-	if len(server) > 8192-16 {
+	if len(server) > 8192-17 {
 		return errors.New("Windows Hello server identity too long")
 	}
 	s.mu.Lock()
@@ -162,12 +184,16 @@ func (s *helloStore) enroll(id string, raw []byte, reason string, commit func(fu
 	if err != nil {
 		return err
 	}
+	step = "create-key"
 	if err = s.create(a, e, raw, reason); err != nil {
 		return err
 	}
+	step = "publish"
 	defer func() {
 		if err != nil {
-			err = errors.Join(err, s.remove(a, e))
+			if cleanup := s.remove(a, e); cleanup != nil && s.diagnostic != nil {
+				s.diagnostic("cleanup", cleanup)
+			}
 		}
 	}()
 	return commit(func() error {
@@ -177,11 +203,14 @@ func (s *helloStore) enroll(id string, raw []byte, reason string, commit func(fu
 			return errors.New("Windows Hello enrollment revoked")
 		}
 		receipt := s.receipt(id)
-		if err := publishHello(receipt, append([]byte(e[37:helloHeaderSize]), server...)); err != nil {
+		if err := publishHello(receipt, append(append([]byte(nil), e[37:helloHeaderSize]...), "\x00"+server...)); err != nil {
 			return err
 		}
 		if err := publishHello(s.envelope(a), e); err != nil {
-			return errors.Join(err, removeIfPresent(receipt))
+			if cleanup := removeIfPresent(receipt); cleanup != nil && s.diagnostic != nil {
+				s.diagnostic("cleanup", cleanup)
+			}
+			return err
 		}
 		return nil
 	})

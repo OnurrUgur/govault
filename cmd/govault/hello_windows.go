@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"syscall"
 	"unsafe"
@@ -15,9 +16,12 @@ import (
 func platformHelloStore(server func(string) string) *helloStore {
 	dir, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
 	if err != nil || !filepath.IsAbs(dir) {
+		if fallback := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(fallback) {
+			writeHelloDiagnostic(filepath.Join(fallback, "dev.txchen.govault", "Logs"), "hook", err)
+		}
 		return nil
 	}
-	return &helloStore{dir: filepath.Join(dir, "GoVault", "hello"), server: server, create: helloCreate, decrypt: helloDecrypt, remove: helloRemove}
+	return &helloStore{dir: filepath.Join(dir, "GoVault", "hello"), server: server, diagnostic: windowsHelloDiagnostic, create: helloCreate, decrypt: helloDecrypt, remove: helloRemove}
 }
 
 var helloDLL = windows.NewLazySystemDLL("ncrypt.dll")
@@ -52,6 +56,32 @@ func helloCall(p *windows.LazyProc, args ...uintptr) error {
 	return nil
 }
 func wide(s string) *uint16 { return windows.StringToUTF16Ptr(s) }
+func windowsHelloDiagnostic(step string, err error) {
+	dir, e := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if e == nil && filepath.IsAbs(dir) {
+		writeHelloDiagnostic(filepath.Join(dir, "dev.txchen.govault", "Logs"), step, err)
+	}
+}
+func nativeHelloName(a helloAccount, e []byte) (string, error) {
+	suffix, err := a.keyName(e)
+	if err != nil || e[4] == 1 {
+		return suffix, err
+	}
+	token, err := windows.OpenCurrentProcessToken()
+	if err != nil {
+		return "", err
+	}
+	defer token.Close()
+	u, err := token.GetTokenUser()
+	if err != nil {
+		return "", err
+	}
+	sid := u.User.Sid.String()
+	if sid == "" {
+		return "", errors.New("missing Windows SID")
+	}
+	return passportName(sid, suffix), nil
+}
 func passport() (uintptr, error) {
 	var p uintptr
 	err := helloCall(openProvider, uintptr(unsafe.Pointer(&p)), uintptr(unsafe.Pointer(wide("Microsoft Passport Key Storage Provider"))), 0)
@@ -64,8 +94,8 @@ func helloDWORD(k uintptr, name string, v uint32) error {
 	return helloSet(k, name, unsafe.Pointer(&v), 4)
 }
 func helloPolicy(k uintptr, verify bool) error {
+	var err error
 	for _, name := range []string{"NgcCacheType", "NgcCacheTypeProperty"} {
-		var err error
 		if verify {
 			var v, n uint32
 			err = helloCall(getProperty, k, uintptr(unsafe.Pointer(wide(name))), uintptr(unsafe.Pointer(&v)), 4, uintptr(unsafe.Pointer(&n)), 0)
@@ -82,7 +112,7 @@ func helloPolicy(k uintptr, verify bool) error {
 			return err
 		}
 	}
-	return govaultui.ErrHelloUnsupported
+	return errors.Join(govaultui.ErrHelloUnsupported, err)
 }
 func ownedHelloWindow(w windows.HWND) bool {
 	var pid uint32
@@ -108,8 +138,10 @@ func helloWindow() windows.HWND {
 }
 func helloContext(k uintptr, reason string) error {
 	w := helloWindow()
-	if err := helloSet(k, "HWND Handle", unsafe.Pointer(&w), unsafe.Sizeof(w)); err != nil {
-		return err
+	if w != 0 {
+		if err := helloSet(k, "HWND Handle", unsafe.Pointer(&w), unsafe.Sizeof(w)); err != nil && !errors.Is(err, syscall.Errno(windows.NTE_BAD_DATA)) {
+			return err
+		}
 	}
 	msg, err := windows.UTF16FromString(reason)
 	if err != nil {
@@ -136,7 +168,7 @@ func helloOpen(p uintptr, name string, flags uintptr) (uintptr, error) {
 	return k, err
 }
 func helloDecrypt(a helloAccount, e []byte, reason string) ([]byte, error) {
-	name, err := a.keyName(e)
+	name, err := nativeHelloName(a, e)
 	if err != nil {
 		return nil, err
 	}
@@ -150,6 +182,16 @@ func helloDecrypt(a helloAccount, e []byte, reason string) ([]byte, error) {
 		return nil, err
 	}
 	defer helloCall(freeObject, k)
+	var v, size uint32
+	if err = helloCall(getProperty, k, uintptr(unsafe.Pointer(wide("Export Policy"))), uintptr(unsafe.Pointer(&v)), 4, uintptr(unsafe.Pointer(&size)), 0); err != nil {
+		if errors.Is(err, syscall.Errno(windows.NTE_NOT_FOUND)) || errors.Is(err, syscall.Errno(windows.NTE_BUFFER_TOO_SMALL)) {
+			return nil, errors.Join(govaultui.ErrHelloUnsupported, err)
+		}
+		return nil, err
+	}
+	if size != 4 || v != 0 {
+		return nil, fmt.Errorf("Windows Hello non-export policy not enforced: %w", govaultui.ErrHelloUnsupported)
+	}
 	if err = helloPolicy(k, true); err != nil {
 		return nil, err
 	}
@@ -171,7 +213,7 @@ func helloDecrypt(a helloAccount, e []byte, reason string) ([]byte, error) {
 	return raw[:64], nil
 }
 func helloRemove(a helloAccount, e []byte) error {
-	name, err := a.keyName(e)
+	name, err := nativeHelloName(a, e)
 	if err != nil {
 		return err
 	}
@@ -193,7 +235,7 @@ func helloRemove(a helloAccount, e []byte) error {
 	return err
 }
 func helloCreate(a helloAccount, e, raw []byte, reason string) (err error) {
-	name, err := a.keyName(e)
+	name, err := nativeHelloName(a, e)
 	if err != nil {
 		return err
 	}
@@ -215,20 +257,24 @@ func helloCreate(a helloAccount, e, raw []byte, reason string) (err error) {
 				if del := helloCall(deleteKey, k, ncryptSilentFlag); del == nil {
 					return
 				} else {
-					err = fmt.Errorf("Windows Hello candidate cleanup failed (%v): %w", err, del)
+					windowsHelloDiagnostic("cleanup", del)
 				}
 			}
 			helloCall(freeObject, k)
 		} else if err != nil {
 			if del := helloRemove(a, e); del != nil {
-				err = fmt.Errorf("Windows Hello candidate cleanup failed (%v): %w", err, del)
+				windowsHelloDiagnostic("cleanup", del)
 			}
 		}
 	}()
 	if err = helloDWORD(k, "Length", 2048); err != nil {
 		return err
 	}
-	if err = helloDWORD(k, "Export Policy", 0); err != nil {
+	// Reopened-key readback is authoritative even if this write is unsupported.
+	if err = helloDWORD(k, "Export Policy", 0); err != nil && !errors.Is(err, govaultui.ErrHelloUnsupported) && !errors.Is(err, syscall.Errno(windows.NTE_NOT_FOUND)) && !errors.Is(err, syscall.Errno(windows.NTE_PERM)) && !errors.Is(err, syscall.Errno(windows.NTE_BAD_DATA)) {
+		return err
+	}
+	if err = helloDWORD(k, "Key Usage", 1); err != nil {
 		return err
 	}
 	if err = helloPolicy(k, false); err != nil {

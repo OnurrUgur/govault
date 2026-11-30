@@ -3,11 +3,34 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	govaultui "github.com/txchen/govault/cmd/govault/ui"
 	"os"
+	"strings"
+	"syscall"
 	"testing"
 )
 
+func TestHelloPassportName(t *testing.T) {
+	if got := passportName("S-1-5-21", "candidate"); got != "S-1-5-21//GoVault//candidate" {
+		t.Fatal(got)
+	}
+}
+func TestHelloDiagnostic(t *testing.T) {
+	line := helloDiagnosticLine("create-key", fmt.Errorf("S-1-5-21//GoVault//private account@example.com: %w", syscall.Errno(0x80090027)))
+	fields := strings.Fields(line)
+	if len(fields) != 3 || fields[1] != "step=create-key" || fields[2] != "status=0x80090027" {
+		t.Fatalf("unexpected diagnostic: %q", line)
+	}
+}
+func TestHelloRollbackClassification(t *testing.T) {
+	primary := errors.New("publication failed")
+	s := helloStore{dir: t.TempDir(), server: func(string) string { return "trusted" }, create: func(helloAccount, []byte, []byte, string) error { return nil }, remove: func(helloAccount, []byte) error { return govaultui.ErrHelloUnsupported }}
+	err := s.enroll("abc", nil, "", func(func() error) error { return primary })
+	if err != primary {
+		t.Fatalf("lost primary error: %v", err)
+	}
+}
 func TestHelloEnrollmentWithoutTrustedIdentity(t *testing.T) {
 	s := helloStore{dir: t.TempDir(), server: func(string) string { return "" }}
 	if err := s.enroll("abc", nil, "", nil); !errors.Is(err, govaultui.ErrHelloUnsupported) {
@@ -20,6 +43,38 @@ func TestHelloEnrollmentWithoutTrustedIdentity(t *testing.T) {
 		t.Fatalf("existing enrollment allowed downgrade: %v", err)
 	}
 }
+func TestHelloReceiptOnlyRevocation(t *testing.T) {
+	const server = "https://vault.test"
+	const id = "abc"
+	candidate := []byte("0123456789abcdef")
+	account, _ := helloAccountFor(server, id)
+	for _, version := range []byte{1, 2} {
+		t.Run(fmt.Sprintf("v%d", version), func(t *testing.T) {
+			var removed []byte
+			s := helloStore{dir: t.TempDir(), server: func(string) string { return "" }, remove: func(a helloAccount, e []byte) error {
+				if a != account || !bytes.Equal(e[37:helloHeaderSize], candidate) {
+					t.Fatal("wrong revocation target")
+				}
+				removed = append(removed, e[4])
+				return nil
+			}}
+			receipt := bytes.Clone(candidate)
+			if version == 2 {
+				receipt = append(receipt, 0)
+			}
+			if err := os.WriteFile(s.receipt(id), append(receipt, server...), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.revoke(id); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(removed, []byte{version}) || s.hasReceipt(id) {
+				t.Fatalf("removed versions %v, receipt remains: %t", removed, s.hasReceipt(id))
+			}
+		})
+	}
+}
+
 func TestHelloEnrollmentLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	keys := map[string][]byte{}
@@ -38,6 +93,9 @@ func TestHelloEnrollmentLifecycle(t *testing.T) {
 			name, err := a.keyName(e)
 			return bytes.Clone(keys[name]), err
 		}, remove: func(a helloAccount, e []byte) error {
+			if e[4] != 2 {
+				t.Fatalf("unexpected candidate version %d", e[4])
+			}
 			if deleteFails {
 				return errors.New("provider busy")
 			}
