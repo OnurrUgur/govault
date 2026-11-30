@@ -97,9 +97,13 @@ func NewDesktopShell(app *core.Scope, demoMode bool) *DesktopShell {
 		DeviceType: deviceTypeForOS(),
 		OnStatusChange: func(st state.LockStatus) {
 			if st != state.StatusUnlocked {
-				shell.sshAgent.Clear()
 				if m := shell.model; m != nil {
 					m.RevokePending()
+				}
+				if st == state.StatusLocked {
+					shell.sshAgent.Lock()
+				} else {
+					shell.sshAgent.Clear()
 				}
 			}
 			app.Post(func() {
@@ -192,6 +196,7 @@ func (s *DesktopShell) platformHooks(secrets store.SecretStore) govaultui.Platfo
 	}
 	if s.sshAgent != nil {
 		hooks.SSHAgent = s.sshAgent
+		hooks.ShowSSHApproval = s.OpenMainWindow
 	}
 	if runtime.GOOS == "darwin" {
 		if tool, err := clitool.New(); err == nil {

@@ -73,6 +73,7 @@ type UserPrefs struct {
 	AutoLockMinutes       int                   `json:"autoLockMinutes"`
 	LockOnSleep           bool                  `json:"lockOnSleep"`
 	SSHAgentEnabled       bool                  `json:"sshAgentEnabled"`
+	SSHAgentFollowVault   bool                  `json:"sshAgentFollowVault,omitempty"`
 	ShowFavicons          *bool                 `json:"showFavicons,omitempty"`
 	ClipboardClearSeconds int                   `json:"clipboardClearSeconds"`
 	LaunchAtLogin         bool                  `json:"launchAtLogin"`
@@ -169,6 +170,7 @@ type PlatformHooks struct {
 	VerifyMasterPassword func(accountID string, password []byte) error
 	PrefsKey             string
 	SSHAgent             SSHAgentHost
+	ShowSSHApproval      func()
 	// BiometricHardwareBound reports whether the biometric key of an account is
 	// in a keychain that macOS releases only after its own Touch ID check.
 	BiometricHardwareBound func(accountID string) bool
@@ -196,9 +198,10 @@ var ErrBiometricCancelled = errors.New("biometric authentication cancelled")
 // SSHAgentHost runs the local ssh-agent socket that serves vault SSH keys.
 type SSHAgentHost interface {
 	SocketPath() string
-	Start() error
+	Start(confirm sshagent.ConfirmSign) error
 	Stop()
-	SetKeys(keys []sshagent.Key)
+	SetKeys(keys []sshagent.Key, followVault bool)
+	Lock()
 	Clear()
 }
 
@@ -432,6 +435,7 @@ type AppModel struct {
 	SSOWaiting    *core.Signal[bool]
 	ssoMu         sync.Mutex
 	ssoAttemptID  uint64
+	signInViewGen uint64 // advances when the user opens Sign In Again
 	ssoCancel     context.CancelFunc
 	ssoURL        string
 	pendingSSO    *pendingSSOLogin
@@ -536,6 +540,7 @@ type AppModel struct {
 	draftSeq uint64
 
 	SSHAgentError *core.Signal[string]
+	sshApproval   *core.Signal[*sshApproval]
 	vaultRev      *core.Signal[int]
 
 	Toaster *ui.Toaster
@@ -710,6 +715,7 @@ func NewAppModel(app *core.Scope, coreSvc state.VaultService, hooks PlatformHook
 		ImportShowIdentical: core.NewSignal(app, false),
 		ImportBusy:          core.NewSignal(app, false),
 		SSHAgentError:       core.NewSignal(app, ""),
+		sshApproval:         core.NewSignal[*sshApproval](app, nil),
 		vaultRev:            core.NewSignal(app, 0),
 		Toaster:             ui.NewToaster(app),
 	}
@@ -768,7 +774,10 @@ func NewAppModel(app *core.Scope, coreSvc state.VaultService, hooks PlatformHook
 		}
 	})
 
-	agentOn := core.NewMemo(app, func() bool { return m.Prefs.Get().SSHAgentEnabled })
+	agentOn := core.NewMemo(app, func() [2]bool {
+		p := m.Prefs.Get()
+		return [2]bool{p.SSHAgentEnabled, p.SSHAgentFollowVault}
+	})
 	app.Effect(func() {
 		agentOn.Get()
 		m.LockState.Get()
@@ -1247,35 +1256,37 @@ func (m *AppModel) submitSSOLogin(attemptID uint64, req state.SSOLoginRequest) {
 	m.ReleaseSecureInput()
 	m.LoginBusy.Set(true)
 	m.LoginError.Set("")
-	verifying := req.TwoFactorCode != ""
-	provider := req.TwoFactorProvider
 	ctx := state.WithAuthAttempt(context.Background(), m.Core.AuthAttempt())
 	gen := m.LockGeneration()
+	viewGen := m.signInViewGen
 
 	go func() {
 		err := m.Core.LoginSSO(ctx, req)
-		m.Scope.Post(func() {
-			if !m.isSSOAttempt(attemptID) || gen != m.LockGeneration() {
-				// If LoginSSO already committed a locked account before sleep
-				// or revocation invalidated this callback, reconcile the UI to
-				// that locked account (never unlocking it) so the app does not
-				// wake stranded on the sign-in screen.
-				if err == nil && m.Core.Status() == state.StatusLocked && (m.LockState.Get() == state.StatusLoggedOut || m.ReSignIn.Get()) {
-					m.reconcileCommittedLockedSSO(req.ServerURL)
-				}
-				return
-			}
-			m.LoginBusy.Set(false)
-			if err != nil {
-				m.loginFailed(err, verifying, provider)
-				if m.TwoFactor.Get() == nil {
-					m.pendingSSO = nil
-				}
-				return
-			}
-			m.finishSSOLogin(req.ServerURL)
-		})
+		m.Scope.Post(func() { m.completeSSOLogin(attemptID, gen, viewGen, req, err) })
 	}()
+}
+
+func (m *AppModel) completeSSOLogin(attemptID, gen, viewGen uint64, req state.SSOLoginRequest, err error) {
+	if viewGen != m.signInViewGen {
+		return
+	}
+	if !m.isSSOAttempt(attemptID) || gen != m.LockGeneration() {
+		// A login committed just before sleep may still need to put the
+		// current sign-in view on the lock screen.
+		if err == nil && m.Core.Status() == state.StatusLocked && (m.LockState.Get() == state.StatusLoggedOut || m.ReSignIn.Get()) {
+			m.reconcileCommittedLockedSSO(req.ServerURL)
+		}
+		return
+	}
+	m.LoginBusy.Set(false)
+	if err != nil {
+		m.loginFailed(err, req.TwoFactorCode != "", req.TwoFactorProvider)
+		if m.TwoFactor.Get() == nil {
+			m.pendingSSO = nil
+		}
+		return
+	}
+	m.finishSSOLogin(req.ServerURL)
 }
 
 // reconcileCommittedLockedSSO aligns the UI with an account that LoginSSO
@@ -1710,6 +1721,7 @@ func (m *AppModel) emailSentNotice(hint string) string {
 // SignInAgain shows the sign-in form over a locked vault without removing
 // the local copy; signing in replaces the saved sign-in.
 func (m *AppModel) SignInAgain() {
+	m.signInViewGen++
 	acct := m.Core.Account()
 	trusted := m.Core.TrustedServerURL(acct.ID)
 	m.ReSignIn.Set(true)
@@ -1817,6 +1829,11 @@ func (m *AppModel) finishUnlock() {
 	m.LockAutoFired = false
 	m.LockState.Set(state.StatusUnlocked)
 	m.RefreshVaultData()
+	if prompt := m.sshApproval.Get(); prompt != nil && prompt.request.Locked {
+		m.syncSSHAgent()
+		prefs := m.Prefs.Get()
+		m.finishSSHApproval(prefs.SSHAgentEnabled && prefs.SSHAgentFollowVault && m.Core.Status() == state.StatusUnlocked)
+	}
 	m.ResetIdleTimer()
 	m.ReleaseSecureInput()
 	m.SyncNow(true)
@@ -1826,6 +1843,9 @@ func (m *AppModel) unlockFailed(msg string) {
 	m.LockBusy.Set(false)
 	m.LockError.Set(msg)
 	m.LockPasswordRef.Focus()
+	if prompt := m.sshApproval.Get(); prompt != nil && prompt.request.Locked {
+		m.finishSSHApproval(false)
+	}
 }
 
 func (m *AppModel) biometricUnlockReady() bool {
@@ -2150,8 +2170,13 @@ func (m *AppModel) clearUnlockedUI() {
 	m.GenResult.Set("")
 	m.EditBusy.Set(false)
 	m.RepromptBusy.Set(false)
+	m.finishSSHApproval(false)
 	if m.Hooks.SSHAgent != nil {
-		m.Hooks.SSHAgent.Clear()
+		if m.Core.Status() == state.StatusLocked {
+			m.Hooks.SSHAgent.Lock()
+		} else {
+			m.Hooks.SSHAgent.Clear()
+		}
 	}
 	m.Reprompt.Set(RepromptModal{})
 	m.RepromptPW.Set("")
@@ -2215,6 +2240,7 @@ func (m *AppModel) LockOnSystemEvent() bool {
 // clearAuthInputs empties every password field and ends every sign-in or
 // unlock the UI shows as running.
 func (m *AppModel) clearAuthInputs() {
+	m.finishSSHApproval(false)
 	m.abortSSOUI()
 	m.LockBusy.Set(false)
 	m.LoginBusy.Set(false)
@@ -2491,6 +2517,13 @@ func (m *AppModel) SetSSHAgentEnabled(on bool) {
 	})
 }
 
+func (m *AppModel) SetSSHAgentFollowVault(on bool) {
+	m.UpdatePrefs(func(p UserPrefs) UserPrefs {
+		p.SSHAgentFollowVault = on
+		return p
+	})
+}
+
 func (m *AppModel) CopySSHAuthSock() {
 	if path := m.SSHAgentSocketPath(); path != "" {
 		m.CopyPlainValue(locales.Copied(m.Scope, "SSH_AUTH_SOCK"), fmt.Sprintf("export SSH_AUTH_SOCK=%q", path))
@@ -2507,16 +2540,34 @@ func (m *AppModel) syncSSHAgent() {
 		m.SSHAgentError.Set("")
 		return
 	}
-	if err := host.Start(); err != nil {
+	if err := host.Start(m.confirmSSHSign); err != nil {
 		m.SSHAgentError.Set(m.errorText(err))
 		return
 	}
 	m.SSHAgentError.Set("")
-	if m.LockState.Get() != state.StatusUnlocked {
+	prefs := m.Prefs.Get()
+	gen := m.LockGeneration()
+	switch m.Core.Status() {
+	case state.StatusUnlocked:
+		if m.LockState.Get() != state.StatusUnlocked {
+			return
+		}
+		keys := m.agentKeys()
+		_, _ = m.publishIfUnlocked(gen, func() error {
+			if m.Core.Status() == state.StatusUnlocked {
+				host.SetKeys(keys, prefs.SSHAgentFollowVault)
+			}
+			return nil
+		})
+	case state.StatusLocked:
+		if prefs.SSHAgentFollowVault {
+			host.Lock()
+		} else {
+			host.Clear()
+		}
+	default:
 		host.Clear()
-		return
 	}
-	host.SetKeys(m.agentKeys())
 }
 
 // agentKeys lists the SSH keys the agent may serve: active, viewable and not behind a master password reprompt.
