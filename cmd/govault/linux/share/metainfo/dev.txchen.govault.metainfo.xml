@@ -63,6 +63,11 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
+    <release version="0.7.3-beta.1" type="development" date="2026-11-29">
+      <description>
+        <p>Fixes Windows Hello enrollment by qualifying Passport key names with the current user's SID and adds a non-secret diagnostic log.</p>
+      </description>
+    </release>
     <release version="0.7.2" date="2026-11-29">
       <description>
         <p>Windows Hello can unlock GoVault across restarts using Microsoft Passport KSP. When persistent protection is unavailable, quick unlock is limited to the current session.</p>
