@@ -2649,6 +2649,10 @@ func (m *AppModel) SetSearchQuery(q string) {
 func (m *AppModel) SetSidebarFilter(f state.SearchFilter) {
 	m.ResetIdleTimer()
 	m.Route.Set(RouteVault)
+	m.applySidebarFilter(f)
+}
+
+func (m *AppModel) applySidebarFilter(f state.SearchFilter) {
 	m.clearMultiSelection()
 	changed := !filterEqual(f, m.SidebarFilter.Get())
 	if changed {
@@ -3134,7 +3138,7 @@ func (m *AppModel) DeleteFolder(cx *core.Scope, f state.Folder) {
 				}
 				cur := m.SidebarFilter.Get()
 				if cur.FolderID == f.ID {
-					m.SetSidebarFilter(state.SearchFilter{Category: state.FilterAll})
+					m.applySidebarFilter(state.SearchFilter{Category: state.FilterAll})
 				}
 				m.RefreshVaultData()
 				m.ShowToast(ui.ToastInfo, locales.FolderDeleted(m.Scope), "")
