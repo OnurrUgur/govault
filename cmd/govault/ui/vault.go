@@ -898,8 +898,15 @@ func rowMenu(cx *core.Scope, m *AppModel, id string, at core.Point) {
 // base.List owns selection and keyboard navigation but does not expose core.List.OnScroll.
 func trackListScroll(list base.List, m *AppModel) core.Node {
 	return core.Func(func(cx *core.Scope) core.Node {
+		m.itemListOffset = core.Point{}
 		outer := list.Render(cx).(core.View)
 		rows := outer.Children[0].(core.List)
+		rows.OnLayout = func(core.Bounds) {
+			if offset := m.pendingListOffset; offset != (core.Point{}) {
+				m.pendingListOffset = core.Point{}
+				m.itemListRef.ScrollTo(offset, false)
+			}
+		}
 		rows.OnScroll = func(e core.ScrollEvent) {
 			if !e.Stale {
 				m.itemListOffset = e.Offset

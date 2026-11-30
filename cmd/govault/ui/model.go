@@ -480,6 +480,7 @@ type AppModel struct {
 	listRef                         core.Ref
 	itemListRef                     core.Ref
 	itemListOffset, preSearchOffset core.Point
+	pendingListOffset               core.Point
 	shownIDs                        []string
 	BulkBusy                        *core.Signal[bool]
 	BulkDialog                      *core.Signal[*BulkDialog]
@@ -2171,7 +2172,7 @@ func (m *AppModel) clearUnlockedUI() {
 	m.FolderDialog.Set(FolderModal{})
 	m.FolderError.Set("")
 	m.FolderBusy.Set(false)
-	m.itemListOffset, m.preSearchOffset = core.Point{}, core.Point{}
+	m.itemListOffset, m.preSearchOffset, m.pendingListOffset = core.Point{}, core.Point{}, core.Point{}
 	m.GenResult.Set("")
 	m.EditBusy.Set(false)
 	m.RepromptBusy.Set(false)
@@ -2614,7 +2615,10 @@ func (m *AppModel) SetSearchQuery(q string) {
 	changed := q != previous
 	var offset core.Point
 	if strings.TrimSpace(previous) == "" && strings.TrimSpace(q) != "" {
-		m.preSearchOffset = m.itemListOffset
+		m.preSearchOffset = core.Point{}
+		if _, mounted := m.itemListRef.Frame(); mounted {
+			m.preSearchOffset = m.itemListOffset
+		}
 	}
 	if strings.TrimSpace(q) == "" && strings.TrimSpace(previous) != "" {
 		offset = m.preSearchOffset
@@ -2633,7 +2637,11 @@ func (m *AppModel) SetSearchQuery(q string) {
 		m.SearchQuery.Set(q)
 		m.RefreshFilteredList()
 		if changed {
-			m.itemListRef.ScrollTo(offset, false)
+			if _, mounted := m.itemListRef.Frame(); mounted {
+				m.itemListRef.ScrollTo(offset, false)
+			} else if m.Route.Get() == RouteVault {
+				m.pendingListOffset = offset
+			}
 		}
 	})
 }
@@ -2920,7 +2928,6 @@ func (m *AppModel) SoftDeleteActive() {
 			}
 			m.SelectedID.Set("")
 			m.ActiveCipher.Set(nil)
-			m.preSearchOffset = core.Point{}
 			m.RefreshVaultData()
 			m.ShowToast(ui.ToastInfo, locales.MovedToTrash(m.Scope), "")
 		})
@@ -3060,7 +3067,6 @@ func (m *AppModel) HardDeleteActive(cx *core.Scope) {
 				}
 				m.SelectedID.Set("")
 				m.ActiveCipher.Set(nil)
-				m.preSearchOffset = core.Point{}
 				m.RefreshVaultData()
 				m.ShowToast(ui.ToastInfo, locales.PermanentlyDeleted(m.Scope), "")
 			})
@@ -3128,7 +3134,7 @@ func (m *AppModel) DeleteFolder(cx *core.Scope, f state.Folder) {
 				}
 				cur := m.SidebarFilter.Get()
 				if cur.FolderID == f.ID {
-					m.SidebarFilter.Set(state.SearchFilter{Category: state.FilterAll})
+					m.SetSidebarFilter(state.SearchFilter{Category: state.FilterAll})
 				}
 				m.RefreshVaultData()
 				m.ShowToast(ui.ToastInfo, locales.FolderDeleted(m.Scope), "")

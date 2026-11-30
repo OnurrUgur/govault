@@ -38,11 +38,11 @@ func TestVaultSearchResetsListScroll(t *testing.T) {
 		t.Fatal("vault list has no scroll view")
 		return nil
 	}
-	scrollDown := func() {
+	scrollDown := func(y core.Points) {
 		t.Helper()
-		app.ScrollTo(fmt.Sprintf("view:%d", scrollView().ID), core.Point{Y: 850})
-		if scrollView().Offset.Y <= 0 {
-			t.Fatal("expected a scrolled vault list")
+		app.ScrollTo(fmt.Sprintf("view:%d", scrollView().ID), core.Point{Y: y})
+		if got := scrollView().Offset.Y; got != y {
+			t.Fatalf("scroll offset = %v, want %v", got, y)
 		}
 	}
 	checkTop := func() {
@@ -54,21 +54,21 @@ func TestVaultSearchResetsListScroll(t *testing.T) {
 		}
 	}
 
-	scrollDown()
+	scrollDown(850)
 	before := scrollView().Offset.Y
 	app.Type("id:vault-search", "entry")
 	checkTop()
 
-	scrollDown()
+	scrollDown(460)
 	app.Post(m.RefreshVaultData)
 	app.Settle()
-	if scrollView().Offset.Y <= 0 {
-		t.Fatal("refresh unexpectedly reset the list scroll")
+	if got := scrollView().Offset.Y; got != 460 {
+		t.Fatalf("refresh offset = %v, want 460", got)
 	}
 	app.Press("id:search-scope-all")
 	checkTop()
 
-	scrollDown()
+	scrollDown(290)
 	app.Press("id:vault-search-clear")
 	app.Settle()
 	if got := scrollView().Offset.Y; got != before {
@@ -76,6 +76,24 @@ func TestVaultSearchResetsListScroll(t *testing.T) {
 	}
 	app.Type("id:vault-search", "entry")
 	app.Post(func() { m.SetSidebarFilter(state.SearchFilter{Category: state.FilterAll}) })
+	app.Press("id:vault-search-clear")
+	checkTop()
+
+	scrollDown(680)
+	app.Type("id:vault-search", "entry")
+	app.Post(func() { m.Route.Set(RouteSettings) })
+	app.Settle()
+	app.Post(m.GoBackFromSystem)
+	app.Settle()
+	if got := scrollView().Offset.Y; got != 680 {
+		t.Fatalf("Back offset = %v, want 680", got)
+	}
+
+	app.Post(func() { m.Route.Set(RouteSettings) })
+	app.Settle()
+	app.Post(m.GoBackFromSystem)
+	checkTop()
+	app.Type("id:vault-search", "entry")
 	app.Press("id:vault-search-clear")
 	checkTop()
 }

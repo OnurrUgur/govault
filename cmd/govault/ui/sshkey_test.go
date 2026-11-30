@@ -217,6 +217,14 @@ func TestSSHApprovalFollowsVault(t *testing.T) {
 	pending := start(true)
 	app.WaitFor("id:ssh-unlock-notice", 2*time.Second)
 	app.Find("text:Unlock to approve this SSH signing request")
+	app.Post(func() {
+		model.SetMainWindowVisible(false)
+		model.SetMainWindowVisible(true)
+		if !model.LockAutoFired {
+			t.Error("showing SSH prompt rearmed biometric unlock")
+		}
+	})
+	app.Settle()
 	app.Press("id:ssh-unlock-deny")
 	check(pending, false)
 
