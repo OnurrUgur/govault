@@ -42,7 +42,7 @@ Or download `govault-<version>-macos-arm64.dmg` (Apple silicon) or `govault-<ver
 ### Linux (x86_64 and arm64)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.7.3/scripts/install-linux.sh | sh
+curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.7.4/scripts/install-linux.sh | sh
 ```
 
 The script detects your distribution and installs:
@@ -60,7 +60,7 @@ Before anything is installed, the script verifies the signature on the release's
 | `--system` | Install the AppImage for all users under `/usr/local` |
 | `--uninstall` | Remove GoVault (your vault cache and settings are kept) |
 
-For example: `curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.7.3/scripts/install-linux.sh | sh -s -- --appimage`
+For example: `curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.7.4/scripts/install-linux.sh | sh -s -- --appimage`
 
 GoVault needs GTK 4 on Linux; the AppImage also needs FUSE 2.
 
@@ -169,6 +169,8 @@ On a free bitwarden.com account, GoVault shows the verification codes of your lo
 - Website icons from your own server, with a switch to turn them off.
 
 **Native desktop**
+
+- Set an optional global shortcut to show or hide GoVault (disabled by default).
 
 - Light, Dark or System appearance, resizable three-pane layout.
 - Search from the toolbar (⌘F), scoped to the selected category or folder with one click to search everything. It matches names, usernames, websites, notes, custom fields, card and identity details and SSH key fingerprints, never passwords or other secrets.

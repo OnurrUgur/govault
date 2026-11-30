@@ -63,6 +63,9 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
+    <release version="0.7.4" date="2026-11-30">
+      <description><p>Adds an optional, configurable global shortcut to show or hide GoVault.</p></description>
+    </release>
     <release version="0.7.3" date="2026-11-30">
       <description>
         <p>Windows Hello unlock now uses SID-qualified Passport KSP keys and an RSA-PKCS1 + AES-256-GCM hybrid envelope. Unlock was verified across app restarts and system reboots on Windows 11.</p>
