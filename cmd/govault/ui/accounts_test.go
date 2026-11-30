@@ -215,6 +215,7 @@ func TestAccountSwitcher(t *testing.T) {
 		model.SidebarFilter.Set(state.SearchFilter{FolderID: "a-private-folder"})
 	})
 	app.WaitFor("id:vault-shell", 2*time.Second)
+	app.Find("id:account-switcher >> text:b.example.com")
 
 	// The open account keeps its vault open.
 	app.Press("id:account-switcher")
@@ -227,6 +228,7 @@ func TestAccountSwitcher(t *testing.T) {
 	app.Press("id:account-switcher")
 	app.ChoosePopup("bob@example.com")
 	app.WaitFor("id:lock-screen", 2*time.Second)
+	app.Find("id:lock-screen >> text:b.example.com")
 	if p := model.Prefs.Get(); p.AccountID != "acct-2" || p.ServerURL != "https://b.example.com" || p.BiometricEnabled || p.AutoLockMinutes != 15 || p.SSHAgentEnabled || model.SidebarFilter.Get().FolderID != "" {
 		t.Fatalf("after switching to acct-2: %+v", p)
 	}
@@ -309,8 +311,10 @@ func TestAccountSwitchFailureKeepsVaultOpen(t *testing.T) {
 func TestAddAccountClearsTwoFactorAndDuplicateEmailsShowHost(t *testing.T) {
 	svc := newMockVaultService(state.StatusLocked)
 	accounts := []AccountSnapshotMeta{
-		{AccountID: "acct-1", Email: "same@example.com", ServerURL: "https://vault.bitwarden.com"},
-		{AccountID: "acct-2", Email: "Same@example.com", ServerURL: "https://vault.example.internal/team"},
+		{AccountID: "acct-1", Email: "same@example.com", ServerURL: "https://vault.bitwarden.com:443/"},
+		{AccountID: "acct-2", Email: "Same@example.com", ServerURL: "https://vault.example.internal:8443/team"},
+		{AccountID: "acct-3", Email: "same@example.com", ServerURL: "http://mixed.example/team"},
+		{AccountID: "acct-4", Email: "same@example.com", ServerURL: "https://mixed.example/team"},
 	}
 	var model *AppModel
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
@@ -331,7 +335,7 @@ func TestAddAccountClearsTwoFactorAndDuplicateEmailsShowHost(t *testing.T) {
 			labels = append(labels, it.Label)
 		}
 	})
-	want := []string{"same@example.com (https://vault.bitwarden.com)", "Same@example.com (https://vault.example.internal/team)"}
+	want := []string{"same@example.com (vault.bitwarden.com)", "Same@example.com (vault.example.internal:8443/team)", "same@example.com (http://mixed.example/team)", "same@example.com (https://mixed.example/team)"}
 	if !slices.Equal(labels, want) {
 		t.Fatalf("duplicate email labels = %q, want %q", labels, want)
 	}

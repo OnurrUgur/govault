@@ -46,9 +46,14 @@ func LockView(cx *core.Scope, m *AppModel) core.Node {
 					ContentFunc: func() string { return m.Prefs.Get().Email },
 				},
 				core.Text{
-					MaxLines:    1,
-					Class:       "text-[11.5px] text-gv-fg3",
-					ContentFunc: func() string { return m.Prefs.Get().ServerURL },
+					MaxLines: 1,
+					Class:    "text-[11.5px] text-gv-fg3",
+					ContentFunc: func() string {
+						if len(m.Accounts()) > 1 {
+							return m.activeServerLabel()
+						}
+						return m.Prefs.Get().ServerURL
+					},
 				},
 			},
 		},

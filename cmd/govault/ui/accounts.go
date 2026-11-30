@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"strings"
 	"time"
@@ -34,19 +35,24 @@ func (m *AppModel) refreshAccounts() {
 // to distinguish them, including self-hosted paths.
 func (m *AppModel) accountItems() []desktop.MenuItem {
 	accounts := m.Accounts()
-	emailCount := make(map[string]int, len(accounts))
+	byEmail := make(map[string][]AccountSnapshotMeta)
 	for _, a := range accounts {
-		emailCount[strings.ToLower(a.Email)]++
+		email := strings.ToLower(a.Email)
+		byEmail[email] = append(byEmail[email], a)
+	}
+	servers := make(map[string]string)
+	for _, group := range byEmail {
+		if len(group) > 1 {
+			maps.Copy(servers, m.serverLabels(group))
+		}
 	}
 	current := m.Prefs.Get().AccountID
 	var items []desktop.MenuItem
 	for _, a := range accounts {
 		id := a.AccountID
 		label := a.Email
-		if emailCount[strings.ToLower(a.Email)] > 1 {
-			if server := accountServerLabel(m.Core.TrustedServerURL(id), a.ServerURL); server != "" {
-				label = fmt.Sprintf("%s (%s)", a.Email, server)
-			}
+		if server := servers[id]; server != "" {
+			label = fmt.Sprintf("%s (%s)", a.Email, server)
 		}
 		symbol := lucide.Lock()
 		if id == current && m.LockState.Get() == state.StatusUnlocked {
@@ -57,16 +63,48 @@ func (m *AppModel) accountItems() []desktop.MenuItem {
 	return items
 }
 
-func accountServerLabel(trustedURL, snapshotURL string) string {
-	for _, raw := range []string{trustedURL, snapshotURL} {
-		if raw == "" {
-			continue
-		}
-		if u, err := url.Parse(raw); err == nil && u.Host != "" {
-			return raw
+// serverLabels formats a group sharing an email. Keep HTTPS explicit if another
+// scheme uses the same displayed host and path.
+func (m *AppModel) serverLabels(group []AccountSnapshotMeta) map[string]string {
+	labels := make(map[string]string, len(group))
+	nonHTTPS := make(map[string]bool)
+	for _, a := range group {
+		for _, raw := range []string{m.Core.TrustedServerURL(a.AccountID), a.ServerURL} {
+			u, err := url.Parse(raw)
+			if err != nil || u.Hostname() == "" || u.Scheme == "" {
+				continue
+			}
+			host := strings.ToLower(u.Host)
+			if u.Scheme == "https" {
+				host = strings.TrimSuffix(host, ":443")
+			} else if u.Scheme == "http" {
+				host = strings.TrimSuffix(host, ":80")
+			}
+			base := host + strings.TrimSuffix(u.EscapedPath(), "/")
+			labels[a.AccountID] = u.Scheme + "://" + base
+			if u.Scheme != "https" {
+				nonHTTPS[base] = true
+			}
+			break
 		}
 	}
-	return ""
+	for id, label := range labels {
+		if base, https := strings.CutPrefix(label, "https://"); https && !nonHTTPS[base] {
+			labels[id] = base
+		}
+	}
+	return labels
+}
+
+func (m *AppModel) activeServerLabel() string {
+	p := m.Prefs.Get()
+	group := []AccountSnapshotMeta{{AccountID: p.AccountID, ServerURL: p.ServerURL}}
+	for _, a := range m.Accounts() {
+		if a.AccountID != p.AccountID && strings.EqualFold(a.Email, p.Email) {
+			group = append(group, a)
+		}
+	}
+	return m.serverLabels(group)[p.AccountID]
 }
 
 // AccountMenuItems is the account switcher: every account, then Add

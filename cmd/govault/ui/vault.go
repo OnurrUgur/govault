@@ -696,6 +696,9 @@ func syncFooter(m *AppModel) core.Node {
 						Class:       "text-[12px] font-medium text-gv-fg",
 						ContentFunc: func() string { return m.Prefs.Get().Email },
 					},
+					core.Show{When: func() bool { return len(m.Accounts()) > 1 }, Then: func(*core.Scope) core.Node {
+						return core.Text{Class: "text-[11px] text-gv-fg2", MaxLines: 1, ContentFunc: m.activeServerLabel}
+					}},
 					core.View{
 						Class: "flex-row items-center gap-1.5",
 						Children: []core.Node{
