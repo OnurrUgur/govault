@@ -44,6 +44,10 @@ func (s *Service) logoutIfSession(gen uint64, secrets store.SecretStore) error {
 
 func (s *Service) logout(secrets store.SecretStore, gen uint64, requireSession bool) error {
 	s.mu.Lock()
+	if s.logoutCleanup != nil {
+		s.mu.Unlock()
+		return ErrLocked
+	}
 	if s.sessionGen != gen || (requireSession && s.sessionCtx == nil) {
 		s.mu.Unlock()
 		return nil
@@ -62,40 +66,50 @@ func (s *Service) logout(secrets store.SecretStore, gen uint64, requireSession b
 		s.userKey = nil
 	}
 	s.clearDataLocked()
-	s.snapshot = nil
 	s.apiClient = nil
-	s.accountID = ""
-	s.status = StatusLoggedOut
+	status := StatusLocked
+	if accountID == "" {
+		status = StatusLoggedOut
+	}
+	s.status = status
 	s.mu.Unlock()
 
-	s.notifyStatus(StatusLoggedOut)
+	s.notifyStatus(status)
 	if accountID == "" {
 		return nil
 	}
 
 	accountErr := s.cleanupLoggedOutAccount(accountID, snapshot, secrets)
 	s.mu.Lock()
+	if accountErr == nil {
+		s.snapshot = nil
+		s.accountID = ""
+		s.status = StatusLoggedOut
+	}
 	s.logoutCleanup = nil
 	close(cleanup)
 	s.mu.Unlock()
 
+	if accountErr == nil {
+		s.notifyStatus(StatusLoggedOut)
+	}
 	return accountErr
 }
 
 func (s *Service) cleanupLoggedOutAccount(accountID string, snapshot *store.Snapshot, secrets store.SecretStore) error {
 	var errs []error
 	s.persistMu.Lock()
-	var err error
-	if snapshot != nil {
-		err = s.deleteEnrollment(snapshot.LocalUnlock)
+	serverURL := s.TrustedServerURL(accountID)
+	if serverURL == "" && snapshot != nil {
+		serverURL = snapshot.ServerURL
 	}
-	if err == nil {
-		err = s.cfg.Store.DeleteSnapshot(accountID)
+	if serverURL != "" {
+		if err := s.retireAccountEnrollment(&store.Snapshot{AccountID: accountID, ServerURL: serverURL}); err != nil {
+			s.persistMu.Unlock()
+			return err
+		}
 	}
-	if err != nil && !errors.Is(err, store.ErrSnapshotNotFound) {
-		errs = append(errs, err)
-	}
-	s.persistMu.Unlock()
+	defer s.persistMu.Unlock()
 	s.secretMu.Lock()
 	defer s.secretMu.Unlock()
 	stores := []store.SecretStore{secrets}
@@ -112,5 +126,12 @@ func (s *Service) cleanupLoggedOutAccount(accountID string, snapshot *store.Snap
 			}
 		}
 	}
-	return errors.Join(errs...)
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	err := s.cfg.Store.DeleteSnapshot(accountID)
+	if errors.Is(err, store.ErrSnapshotNotFound) {
+		return nil
+	}
+	return err
 }

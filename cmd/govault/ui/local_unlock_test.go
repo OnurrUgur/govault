@@ -185,3 +185,11 @@ func TestRepromptRejectsActiveAppPassword(t *testing.T) {
 	})
 	app.WaitUntil(2*time.Second, func() bool { return m.Reprompt.Get().Open && m.RepromptError.Get() != "" })
 }
+
+func TestBiometricFailureSelectsMasterInsteadOfAppPassword(t *testing.T) {
+	svc := &localUnlockTestService{mockVaultService: newMockVaultService(state.StatusLocked), credential: "123456"}
+	app, m, _ := startSecurityApp(t, svc.mockVaultService, PlatformHooks{LocalUnlock: svc})
+	app.WaitUntil(2*time.Second, m.usingLocalUnlock)
+	app.Post(func() { m.LockPassword.Set("partial"); m.unlockFailed("Use your master password") })
+	app.WaitUntil(2*time.Second, func() bool { return !m.usingLocalUnlock() && m.LockPassword.Get() == "" })
+}

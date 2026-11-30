@@ -112,7 +112,7 @@ changeLocalUnlock: Ändern…
 turnOffLocalUnlock: Ausschalten
 localUnlockSetupDetail: Zum Einrichten mit dem Master-Passwort bestätigen.
 localUnlockDisableDetail: Zum Ausschalten mit dem Master-Passwort bestätigen.
-localUnlockPasswordRequirements: 6 bis 128 Zeichen, davon mindestens 6 ohne äußere Leerzeichen. Nur Ziffern sind möglich.
+localUnlockPasswordRequirements: 6 bis 128 Zeichen, davon mindestens 6 ohne äußere Leerzeichen. Auch eine reine Ziffernfolge ist möglich.
 confirmLocalCredential: App-Passwort bestätigen
 localCredentialMismatch: Die Eingaben müssen übereinstimmen.
 localCredentialRequired: App-Passwort eingeben.

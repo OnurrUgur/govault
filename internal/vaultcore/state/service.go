@@ -752,7 +752,7 @@ func (s *Service) unlockSnapshot(userKey *crypto.SymmetricKey, gen uint64, snap 
 	}
 
 	s.mu.Lock()
-	if s.sessionGen != gen {
+	if s.sessionGen != gen || s.logoutCleanup != nil || s.status == StatusLoggedOut {
 		s.mu.Unlock()
 		ownedKey.Zero()
 		data.zero()
@@ -943,7 +943,7 @@ func (o *op) commitSync(raw []byte, resp *api.SyncResponse, revDate time.Time) e
 	}
 	if protectedKey := resp.Profile.Key; protectedKey != "" {
 		if cur.ProtectedKey != protectedKey {
-			if err := s.deleteEnrollment(cur.LocalUnlock); err != nil {
+			if err := s.retireAccountEnrollment(cur); err != nil {
 				return err
 			}
 			updated.LocalUnlock = nil

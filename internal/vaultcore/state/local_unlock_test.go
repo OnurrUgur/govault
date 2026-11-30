@@ -101,14 +101,14 @@ func TestLocalUnlockLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertSnapshotRejectsPIN(t, cfg, snap, password)
-	if _, err := ring.Get(localUnlockServiceName, snap.LocalUnlock.ID); !errors.Is(err, keyring.ErrNotFound) {
+	if _, err := ring.Get(localUnlockServiceName, enrollmentSlot(snap)); !errors.Is(err, keyring.ErrNotFound) {
 		t.Fatalf("local unlock envelope remains after logout: %v", err)
 	}
 }
 
 func TestLocalUnlockCutoffPersists(t *testing.T) {
 	ctx := context.Background()
-	ring := keyring.NewMemory()
+	ring := &blockingLocalKeyring{Memory: keyring.NewMemory()}
 	cfg, svc, env := localUnlockFixture(t, ring)
 	master := env.password
 	pin := []byte("012345")
@@ -116,6 +116,7 @@ func TestLocalUnlockCutoffPersists(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.Lock()
+	ring.beforeDelete = func() error { return errors.New("temporarily unavailable") }
 	for try := 1; try <= localUnlockAttempts; try++ {
 		if try == localUnlockAttempts {
 			svc = openLocalUnlockFixture(t, cfg)
@@ -128,7 +129,14 @@ func TestLocalUnlockCutoffPersists(t *testing.T) {
 			t.Fatalf("wrong PIN on attempt %d: %v, want %v", try, err, want)
 		}
 	}
+	if ring.Len() != 1 {
+		t.Fatal("expected failed deletion")
+	}
+	ring.beforeDelete = nil
 	svc = openLocalUnlockFixture(t, cfg)
+	if st, err := svc.LocalUnlockStatus(); err != nil || st.Enabled || ring.Len() != 0 {
+		t.Fatalf("read did not retire exhausted record: %+v, %v", st, err)
+	}
 	if err := svc.UnlockWithLocalCredential(ctx, pin); !errors.Is(err, ErrLocalUnlockUnavailable) {
 		t.Fatalf("cutoff did not survive restart: %v", err)
 	}
@@ -320,6 +328,10 @@ func TestLocalUnlockRetiredOnRotation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// Model the running service having loaded a pre-enrollment snapshot.
+			stale := *old
+			stale.LocalUnlock = nil
+			svc.snapshot = &stale
 			if flow == "sync" {
 				op, err := svc.beginOp(ctx)
 				if err != nil {
@@ -360,4 +372,36 @@ func TestLocalUnlockDisableReportsFailedDelete(t *testing.T) {
 	if status, err := svc.LocalUnlockStatus(); err != nil || !status.Enabled {
 		t.Fatalf("failed disable removed reference: %+v, %v", status, err)
 	}
+}
+
+func TestLogoutRetriesRetirementAfterSnapshotRollback(t *testing.T) {
+	ring := keyring.NewMemory()
+	cfg, svc, env := localUnlockFixture(t, ring)
+	ctx := context.Background()
+	pin := []byte("123456")
+	if err := svc.SetLocalUnlockPassword(ctx, env.password, pin, true); err != nil {
+		t.Fatal(err)
+	}
+	enrolled, err := cfg.Store.LoadSnapshot(cfg.AccountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := *enrolled
+	stale.LocalUnlock = nil
+	if err = cfg.Store.SaveSnapshot(&stale); err != nil {
+		t.Fatal(err)
+	}
+	svc = openLocalUnlockFixture(t, cfg)
+	if err = svc.UnlockWithPassword(ctx, env.password); err != nil {
+		t.Fatal(err)
+	}
+	ring.Fail = errors.New("keyring denied")
+	if err = svc.Logout(ctx, nil); !errors.Is(err, ring.Fail) || svc.Status() != StatusLocked || svc.Account().ID != cfg.AccountID || svc.userKey != nil {
+		t.Fatalf("failed logout discarded account or kept key: %v", err)
+	}
+	ring.Fail = nil
+	if err = svc.Logout(ctx, nil); err != nil || svc.Status() != StatusLoggedOut {
+		t.Fatalf("retry: %v", err)
+	}
+	assertSnapshotRejectsPIN(t, cfg, enrolled, pin)
 }

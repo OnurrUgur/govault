@@ -188,6 +188,11 @@ func (m *AppModel) UnlockWithPassword() {
 }
 
 func (m *AppModel) finishLogout(err error) {
+	if m.Core.Status() == state.StatusLocked && err != nil {
+		m.LockError.Set(m.errorText(err))
+		m.ShowToast(ui.ToastWarning, locales.LogOut(m.Scope), m.errorText(err))
+		return
+	}
 	if m.Core.Status() != state.StatusLoggedOut {
 		return
 	}

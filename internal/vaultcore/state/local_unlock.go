@@ -46,6 +46,7 @@ const (
 
 // The envelope never enters the vault snapshot.
 type localUnlockRecord struct {
+	ID        string `json:"id"`
 	Version   int    `json:"version"`
 	Salt      []byte `json:"salt"`
 	SealedKey []byte `json:"key"`
@@ -64,6 +65,10 @@ func ValidateLocalUnlockPassword(password []byte) error {
 // enrollment. A vault whose server-side key changed needs fresh enrollment.
 func localUnlockBinding(snap *store.Snapshot) [32]byte {
 	return sha256.Sum256(fmt.Appendf(nil, "%q %q %q", snap.AccountID, serverOrigin(snap.ServerURL), snap.ProtectedKey))
+}
+
+func enrollmentSlot(snap *store.Snapshot) string {
+	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%q %q", snap.AccountID, serverOrigin(snap.ServerURL))))
 }
 
 func validLocalUnlock(snap *store.Snapshot) *store.LocalUnlockEnrollment {
@@ -95,19 +100,24 @@ func snapshotUserKey(snap *store.Snapshot, masterPassword []byte) (*crypto.Symme
 }
 
 func (s *Service) LocalUnlockStatus() (LocalUnlockStatus, error) {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
 	snap, err := s.loadCurrentSnapshot()
 	if err != nil {
 		return LocalUnlockStatus{}, err
 	}
 	e := validLocalUnlock(snap)
-	_, r, err := s.readEnrollment(e)
+	_, r, err := s.readEnrollment(snap, e)
 	if errors.Is(err, keyring.ErrNotFound) {
 		return LocalUnlockStatus{}, nil
 	}
 	if err != nil {
 		return LocalUnlockStatus{}, err
 	}
-	return LocalUnlockStatus{Enabled: r.Attempts < localUnlockAttempts, Persistent: e.Persistent}, nil
+	if r.Attempts >= localUnlockAttempts {
+		return LocalUnlockStatus{}, s.deleteEnrollment(snap, e)
+	}
+	return LocalUnlockStatus{Enabled: true, Persistent: e.Persistent}, nil
 }
 
 // retainLocalUnlock carries forward the enrollment on an in-place sign-in.
@@ -128,16 +138,15 @@ func (s *Service) retainLocalUnlock(snap *store.Snapshot, gen uint64) error {
 			return err
 		}
 		if prev != nil {
-			return s.deleteEnrollment(prev.LocalUnlock)
+			return s.retireAccountEnrollment(prev)
 		}
 	}
 	snap.LocalUnlock = nil
-	if old != nil && old.LocalUnlock != nil {
-		if old.LocalUnlock.Binding == localUnlockBinding(snap) {
-			snap.LocalUnlock = old.LocalUnlock
-		} else {
-			return s.deleteEnrollment(old.LocalUnlock)
+	if old != nil {
+		if localUnlockBinding(old) != localUnlockBinding(snap) {
+			return s.retireAccountEnrollment(old)
 		}
+		snap.LocalUnlock = validLocalUnlock(old)
 	}
 	return nil
 }
@@ -211,16 +220,18 @@ func (s *Service) configureLocalUnlock(ctx context.Context, masterPassword, pass
 		if err != nil {
 			return err
 		}
-		if err = saveLocalUnlock(ring, candidate.ID, &record); err != nil {
+		if err = saveLocalUnlock(ring, enrollmentSlot(snap), &record); err != nil {
 			return err
 		}
 	}
 	// Never hold the session lock across an OS keyring prompt.
 	if s.attemptGen() != gen {
-		return errors.Join(ErrLocked, s.deleteEnrollment(candidate))
+		return errors.Join(ErrLocked, s.deleteEnrollment(snap, candidate))
 	}
-	if err := s.deleteEnrollment(snap.LocalUnlock); err != nil {
-		return errors.Join(err, s.deleteEnrollment(candidate))
+	if snap.LocalUnlock != nil && (candidate == nil || candidate.Persistent != snap.LocalUnlock.Persistent) {
+		if err := s.deleteEnrollment(snap, snap.LocalUnlock); err != nil {
+			return errors.Join(err, s.deleteEnrollment(snap, candidate))
+		}
 	}
 	s.mu.Lock()
 	if s.sessionGen != gen || s.snapshot != snap || s.status != StatusUnlocked {
@@ -235,13 +246,13 @@ func (s *Service) configureLocalUnlock(ctx context.Context, masterPassword, pass
 	}
 	s.mu.Unlock()
 	if err != nil {
-		return errors.Join(err, s.deleteEnrollment(candidate))
+		return errors.Join(err, s.deleteEnrollment(snap, candidate))
 	}
 	return nil
 }
 
 func sealLocalUnlock(candidate *store.LocalUnlockEnrollment, raw, credential []byte) (localUnlockRecord, error) {
-	record := localUnlockRecord{Version: localUnlockVersion, Salt: make([]byte, 32)}
+	record := localUnlockRecord{ID: candidate.ID, Version: localUnlockVersion, Salt: make([]byte, 32)}
 	if _, err := rand.Read(record.Salt); err != nil {
 		return record, err
 	}
@@ -254,7 +265,17 @@ func sealLocalUnlock(candidate *store.LocalUnlockEnrollment, raw, credential []b
 	return record, err
 }
 
-func (s *Service) deleteEnrollment(e *store.LocalUnlockEnrollment) error {
+// Retire both slots: a restored snapshot may predate setup or describe a different mode.
+func (s *Service) retireAccountEnrollment(snap *store.Snapshot) error {
+	slot := enrollmentSlot(snap)
+	s.sessionRing.Delete(localUnlockServiceName, slot)
+	if s.cfg.LocalUnlockStore == nil {
+		return nil
+	}
+	return s.deleteEnrollment(snap, &store.LocalUnlockEnrollment{Persistent: true})
+}
+
+func (s *Service) deleteEnrollment(snap *store.Snapshot, e *store.LocalUnlockEnrollment) error {
 	if e == nil {
 		return nil
 	}
@@ -262,7 +283,7 @@ func (s *Service) deleteEnrollment(e *store.LocalUnlockEnrollment) error {
 	if err != nil {
 		return err
 	}
-	err = ring.Delete(localUnlockServiceName, e.ID)
+	err = ring.Delete(localUnlockServiceName, enrollmentSlot(snap))
 	if errors.Is(err, keyring.ErrNotFound) {
 		return nil
 	}
@@ -295,7 +316,7 @@ func (s *Service) openLocalUnlock(snap *store.Snapshot, gen uint64, credential [
 	if !current {
 		return nil, ErrLocked
 	}
-	ring, record, err := s.readEnrollment(enrollment)
+	ring, record, err := s.readEnrollment(snap, enrollment)
 	if errors.Is(err, keyring.ErrNotFound) {
 		return nil, ErrLocalUnlockUnavailable
 	}
@@ -303,11 +324,11 @@ func (s *Service) openLocalUnlock(snap *store.Snapshot, gen uint64, credential [
 		return nil, err
 	}
 	if record.Attempts >= localUnlockAttempts {
-		return nil, errors.Join(ErrLocalUnlockDisabled, s.deleteEnrollment(enrollment))
+		return nil, errors.Join(ErrLocalUnlockDisabled, s.deleteEnrollment(snap, enrollment))
 	}
 	// Reserve a guess before deriving the key: a crash must not refund it.
 	record.Attempts++
-	if err := saveLocalUnlock(ring, enrollment.ID, &record); err != nil {
+	if err := saveLocalUnlock(ring, enrollmentSlot(snap), &record); err != nil {
 		return nil, err
 	}
 
@@ -319,7 +340,7 @@ func (s *Service) openLocalUnlock(snap *store.Snapshot, gen uint64, credential [
 	raw, err := crypto.Open(key, record.SealedKey, localUnlockAD(enrollment))
 	if errors.Is(err, crypto.ErrSealOpen) {
 		if record.Attempts == localUnlockAttempts {
-			return nil, errors.Join(ErrLocalUnlockDisabled, s.deleteEnrollment(enrollment))
+			return nil, errors.Join(ErrLocalUnlockDisabled, s.deleteEnrollment(snap, enrollment))
 		}
 		return nil, ErrLocalUnlockInvalid
 	}
@@ -328,13 +349,13 @@ func (s *Service) openLocalUnlock(snap *store.Snapshot, gen uint64, credential [
 	}
 	defer clear(raw)
 	record.Attempts = 0
-	if err := saveLocalUnlock(ring, enrollment.ID, &record); err != nil {
+	if err := saveLocalUnlock(ring, enrollmentSlot(snap), &record); err != nil {
 		return nil, err
 	}
 	return crypto.SymmetricKeyFromBytes(raw)
 }
 
-func (s *Service) readEnrollment(e *store.LocalUnlockEnrollment) (keyring.Store, localUnlockRecord, error) {
+func (s *Service) readEnrollment(snap *store.Snapshot, e *store.LocalUnlockEnrollment) (keyring.Store, localUnlockRecord, error) {
 	var r localUnlockRecord
 	if e == nil {
 		return nil, r, keyring.ErrNotFound
@@ -343,12 +364,15 @@ func (s *Service) readEnrollment(e *store.LocalUnlockEnrollment) (keyring.Store,
 	if err != nil {
 		return nil, r, err
 	}
-	data, err := ring.Get(localUnlockServiceName, e.ID)
+	data, err := ring.Get(localUnlockServiceName, enrollmentSlot(snap))
 	if err != nil {
 		return nil, r, err
 	}
-	if json.Unmarshal(data, &r) != nil || r.Version != localUnlockVersion || len(r.Salt) != 32 || len(r.SealedKey) != 64+12+16 || r.Attempts < 0 || r.Attempts > localUnlockAttempts {
+	if json.Unmarshal(data, &r) != nil || r.Version != localUnlockVersion || len(r.Salt) != 32 || len(r.SealedKey) != 64+12+16 || r.Attempts < 0 {
 		return nil, r, ErrLocalUnlockUnavailable
+	}
+	if r.ID != e.ID {
+		return nil, r, keyring.ErrNotFound
 	}
 	return ring, r, nil
 }

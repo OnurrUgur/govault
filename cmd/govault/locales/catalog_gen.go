@@ -4369,7 +4369,7 @@ var textsDe = i18n.NewTexts(""+
 	"Ausschalten"+
 	"Zum Einrichten mit dem Master-Passwort bestätigen."+
 	"Zum Ausschalten mit dem Master-Passwort bestätigen."+
-	"6 bis 128 Zeichen, davon mindestens 6 ohne äußere Leerzeichen. Nur Ziffern sind möglich."+
+	"6 bis 128 Zeichen, davon mindestens 6 ohne äußere Leerzeichen. Auch eine reine Ziffernfolge ist möglich."+
 	"App-Passwort bestätigen"+
 	"Die Eingaben müssen übereinstimmen."+
 	"App-Passwort eingeben."+
@@ -4988,7 +4988,7 @@ var textsDe = i18n.NewTexts(""+
 		11,
 		51,
 		52,
-		91,
+		107,
 		24,
 		37,
 		22,

@@ -1812,6 +1812,9 @@ func (m *AppModel) finishUnlock() {
 
 func (m *AppModel) unlockFailed(msg string) {
 	m.LockBusy.Set(false)
+	if msg != "" && m.localUnlock != nil {
+		m.switchLockCredential(true)
+	}
 	m.LockError.Set(msg)
 	m.LockPasswordRef.Focus()
 	if prompt := m.sshApproval.Get(); prompt != nil && prompt.request.Locked {
