@@ -272,9 +272,12 @@ func TestLocalUnlockLateLogoutPreservesNewSignIn(t *testing.T) {
 	deleting, resume := make(chan struct{}), make(chan struct{})
 	release := sync.OnceFunc(func() { close(resume) })
 	defer release()
-	ring.beforeDelete = func() error {
+	blockLogout := sync.OnceFunc(func() {
 		close(deleting)
 		<-resume
+	})
+	ring.beforeDelete = func() error {
+		blockLogout()
 		return nil
 	}
 	logoutDone := make(chan error, 1)
