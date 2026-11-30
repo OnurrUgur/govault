@@ -42,7 +42,7 @@ Or download `govault-<version>-macos-arm64.dmg` (Apple silicon) or `govault-<ver
 ### Linux (x86_64 and arm64)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.8.0/scripts/install-linux.sh | sh
+curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.9.0/scripts/install-linux.sh | sh
 ```
 
 The script detects your distribution and installs:
@@ -60,7 +60,7 @@ Before anything is installed, the script verifies the signature on the release's
 | `--system` | Install the AppImage for all users under `/usr/local` |
 | `--uninstall` | Remove GoVault (your vault cache and settings are kept) |
 
-For example: `curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.8.0/scripts/install-linux.sh | sh -s -- --appimage`
+For example: `curl -fsSL https://raw.githubusercontent.com/txchen/govault/v0.9.0/scripts/install-linux.sh | sh -s -- --appimage`
 
 GoVault needs GTK 4 on Linux; the AppImage also needs FUSE 2.
 
@@ -145,6 +145,7 @@ On a free bitwarden.com account, GoVault shows the verification codes of your lo
 **Sign-in and security**
 
 - Sign in to bitwarden.com, bitwarden.eu or your self-hosted server, chosen on the sign-in screen.
+- Stay signed in to multiple Bitwarden or Vaultwarden accounts on the same device. Switching locks the previous vault, so at most one is unlocked at a time. Each account keeps its own security preferences.
 - Two-step login with an authenticator app, email or YubiKey (OTP), with "remember this device", and new-device verification by email.
 - Sign in through your browser with SSO/OIDC on Bitwarden or Vaultwarden 1.37.4+.
 - Windows Hello quick unlock on Windows 11 with a PIN, face, or fingerprint. Microsoft Passport KSP protects the unlock key so Windows Hello works across GoVault restarts. If persistent protection is unavailable, quick unlock lasts only for the current session.
@@ -172,7 +173,6 @@ On a free bitwarden.com account, GoVault shows the verification codes of your lo
 **Native desktop**
 
 - Set an optional global shortcut to show or hide GoVault (disabled by default).
-
 - Light, Dark or System appearance, resizable three-pane layout.
 - Search from the toolbar (⌘F), scoped to the selected category or folder with one click to search everything. It matches names, usernames, websites, notes, custom fields, card and identity details and SSH key fingerprints, never passwords or other secrets.
 - Sort the list by name or by modification date. A key icon marks the logins that have a passkey.
