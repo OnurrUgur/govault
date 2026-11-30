@@ -144,7 +144,7 @@ func TestAccountMenuInMenuBarAndTray(t *testing.T) {
 	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, Locale: "en-US"}), nsgotest.Size(1100, 720))
 
 	en := locales.In("en")
-	app.ChooseMenu(en.Account(), "bob@example.com")
+	app.ChooseMenu(en.Account(), "bob@example.com (bitwarden.com)")
 	if len(switched) != 1 || switched[0] != "acct-2" {
 		t.Fatalf("Account menu switched to %v", switched)
 	}
@@ -156,7 +156,7 @@ func TestAccountMenuInMenuBarAndTray(t *testing.T) {
 			}
 		}
 	}
-	if len(tray) != 4 || tray[0] != "alice@example.com" || tray[3] != en.AddAccount() {
+	if len(tray) != 4 || tray[0] != "alice@example.com (bitwarden.com)" || tray[3] != en.AddAccount() {
 		t.Fatalf("tray Account menu = %q", tray)
 	}
 	if menu := applicationMenu(en, "darwin", func() {}); menu[len(menu)-1].Role != desktop.MenuWindowMenu {
@@ -197,7 +197,7 @@ func TestApplicationMenuTracksUnlockedAccountAndSavedMembership(t *testing.T) {
 		shell.model.SyncAccountMetaFromSnapshot()
 	})
 	testApp.Settle()
-	if got := items(); len(got) != 4 || got[1].Label != "bob@example.com" || !got[0].Checked {
+	if got := items(); len(got) != 4 || got[1].Label != "bob@example.com (bitwarden.com)" || !got[0].Checked {
 		t.Fatalf("menu after saving B: %+v", got)
 	}
 }

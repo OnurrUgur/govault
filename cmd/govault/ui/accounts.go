@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"maps"
 	"net/url"
 	"strings"
 	"time"
@@ -30,21 +29,12 @@ func (m *AppModel) refreshAccounts() {
 	}
 }
 
-// accountItems are menu items that switch to each account, the one shown
-// checked. When multiple accounts share an email, their server base is shown
-// to distinguish them, including self-hosted paths.
+// Show the server for every account when there is more than one to choose from.
 func (m *AppModel) accountItems() []desktop.MenuItem {
 	accounts := m.Accounts()
-	byEmail := make(map[string][]AccountSnapshotMeta)
-	for _, a := range accounts {
-		email := strings.ToLower(a.Email)
-		byEmail[email] = append(byEmail[email], a)
-	}
-	servers := make(map[string]string)
-	for _, group := range byEmail {
-		if len(group) > 1 {
-			maps.Copy(servers, m.serverLabels(group))
-		}
+	var servers map[string]string
+	if len(accounts) > 1 {
+		servers = m.serverLabels(accounts)
 	}
 	current := m.Prefs.Get().AccountID
 	var items []desktop.MenuItem
@@ -63,13 +53,18 @@ func (m *AppModel) accountItems() []desktop.MenuItem {
 	return items
 }
 
-// serverLabels formats a group sharing an email. Keep HTTPS explicit if another
-// scheme uses the same displayed host and path.
+// Keep HTTPS explicit if another scheme uses the same displayed host and path.
 func (m *AppModel) serverLabels(group []AccountSnapshotMeta) map[string]string {
 	labels := make(map[string]string, len(group))
 	nonHTTPS := make(map[string]bool)
 	for _, a := range group {
-		for _, raw := range []string{m.Core.TrustedServerURL(a.AccountID), a.ServerURL} {
+		trusted := m.Core.TrustedServerURL(a.AccountID)
+		if trusted == "" && a.ServerURL == "" {
+			// The default US cloud is stored as an empty base URL.
+			labels[a.AccountID] = "https://bitwarden.com"
+			continue
+		}
+		for _, raw := range []string{trusted, a.ServerURL} {
 			u, err := url.Parse(raw)
 			if err != nil || u.Hostname() == "" || u.Scheme == "" {
 				continue
@@ -90,7 +85,14 @@ func (m *AppModel) serverLabels(group []AccountSnapshotMeta) map[string]string {
 	}
 	for id, label := range labels {
 		if base, https := strings.CutPrefix(label, "https://"); https && !nonHTTPS[base] {
-			labels[id] = base
+			short := base
+			switch base {
+			case "vault.bitwarden.com", "vault.bitwarden.eu":
+				short = strings.TrimPrefix(base, "vault.")
+			}
+			if !nonHTTPS[short] {
+				labels[id] = short
+			}
 		}
 	}
 	return labels
@@ -98,11 +100,13 @@ func (m *AppModel) serverLabels(group []AccountSnapshotMeta) map[string]string {
 
 func (m *AppModel) activeServerLabel() string {
 	p := m.Prefs.Get()
-	group := []AccountSnapshotMeta{{AccountID: p.AccountID, ServerURL: p.ServerURL}}
-	for _, a := range m.Accounts() {
-		if a.AccountID != p.AccountID && strings.EqualFold(a.Email, p.Email) {
-			group = append(group, a)
+	accounts := m.Accounts()
+	group := make([]AccountSnapshotMeta, 0, len(accounts))
+	for _, a := range accounts {
+		if a.AccountID == p.AccountID && p.ServerURL != "" {
+			a.ServerURL = p.ServerURL
 		}
+		group = append(group, a)
 	}
 	return m.serverLabels(group)[p.AccountID]
 }

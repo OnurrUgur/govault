@@ -219,14 +219,14 @@ func TestAccountSwitcher(t *testing.T) {
 
 	// The open account keeps its vault open.
 	app.Press("id:account-switcher")
-	app.ChoosePopup("alice@example.com")
+	app.ChoosePopup("alice@example.com (b.example.com)")
 	app.Find("id:vault-shell")
 	if len(switched) != 0 {
 		t.Fatalf("choosing the open account switched to %v", switched)
 	}
 
 	app.Press("id:account-switcher")
-	app.ChoosePopup("bob@example.com")
+	app.ChoosePopup("bob@example.com (b.example.com)")
 	app.WaitFor("id:lock-screen", 2*time.Second)
 	app.Find("id:lock-screen >> text:b.example.com")
 	if p := model.Prefs.Get(); p.AccountID != "acct-2" || p.ServerURL != "https://b.example.com" || p.BiometricEnabled || p.AutoLockMinutes != 15 || p.SSHAgentEnabled || model.SidebarFilter.Get().FolderID != "" {
@@ -234,7 +234,7 @@ func TestAccountSwitcher(t *testing.T) {
 	}
 
 	app.Press("id:lock-logout")
-	app.ChoosePopup("alice@example.com")
+	app.ChoosePopup("alice@example.com (b.example.com)")
 	if p := model.Prefs.Get(); p.AccountID != "acct-1" || !p.BiometricEnabled || p.AutoLockMinutes != 0 || !p.SSHAgentEnabled {
 		t.Fatalf("after switching back: %+v, want acct-1's biometric, SSH and auto-lock preferences", p)
 	}
@@ -247,7 +247,7 @@ func TestAccountSwitcher(t *testing.T) {
 	}
 	app.Find("id:login-back-to-unlock")
 	app.Press("id:login-switch-account")
-	app.ChoosePopup("bob@example.com")
+	app.ChoosePopup("bob@example.com (b.example.com)")
 	app.WaitFor("id:lock-screen", 2*time.Second)
 	if got := model.Prefs.Get().AccountID; got != "acct-2" || len(switched) != 3 {
 		t.Fatalf("account %q after switching from the sign-in form, switched %v", got, switched)
@@ -293,7 +293,7 @@ func TestAccountSwitchFailureKeepsVaultOpen(t *testing.T) {
 	}
 
 	app.Press("id:account-switcher")
-	app.ChoosePopup("bob@example.com")
+	app.ChoosePopup("bob@example.com (b.example.com)")
 	app.Settle()
 
 	app.Find("id:vault-shell")
@@ -306,6 +306,32 @@ func TestAccountSwitchFailureKeepsVaultOpen(t *testing.T) {
 	if model.FilteredItems.Len() != initialItems {
 		t.Fatalf("failed switch wiped items: got %d, want %d", model.FilteredItems.Len(), initialItems)
 	}
+}
+
+func TestUSCloudAndSelfHostedLabels(t *testing.T) {
+	const email = "same@example.com"
+	accounts := []AccountSnapshotMeta{{AccountID: "cloud", Email: email}, {AccountID: "vw", Email: email, ServerURL: "https://vw.example.com"}}
+	svc := newMockVaultService(state.StatusUnlocked)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		m := NewAppModel(cx, svc, PlatformHooks{
+			ListAccounts:  func() []AccountSnapshotMeta { return accounts },
+			SwitchAccount: func(id string) (*AccountSnapshotMeta, error) { svc.Lock(); return PreferredSnapshot(accounts, id), nil },
+		})
+		m.MainWinVisible.Set(true)
+		m.ApplySnapshotMeta(&accounts[0])
+		m.RefreshVaultData()
+		return MainWindowView(cx, m)
+	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}), nsgotest.Size(1100, 720))
+	app.Find("id:account-switcher >> text:bitwarden.com")
+	app.Press("id:account-switcher")
+	app.ChoosePopup(email + " (vw.example.com)")
+	app.WaitFor("id:lock-screen >> text:vw.example.com", time.Second)
+	app.Type("id:lock-password", "master-password")
+	app.Press("id:lock-submit")
+	app.WaitFor("id:account-switcher >> text:vw.example.com", time.Second)
+	app.Press("id:account-switcher")
+	app.ChoosePopup(email + " (bitwarden.com)")
+	app.WaitFor("id:lock-screen >> text:bitwarden.com", time.Second)
 }
 
 func TestAddAccountClearsTwoFactorAndDuplicateEmailsShowHost(t *testing.T) {
@@ -335,7 +361,7 @@ func TestAddAccountClearsTwoFactorAndDuplicateEmailsShowHost(t *testing.T) {
 			labels = append(labels, it.Label)
 		}
 	})
-	want := []string{"same@example.com (vault.bitwarden.com)", "Same@example.com (vault.example.internal:8443/team)", "same@example.com (http://mixed.example/team)", "same@example.com (https://mixed.example/team)"}
+	want := []string{"same@example.com (bitwarden.com)", "Same@example.com (vault.example.internal:8443/team)", "same@example.com (http://mixed.example/team)", "same@example.com (https://mixed.example/team)"}
 	if !slices.Equal(labels, want) {
 		t.Fatalf("duplicate email labels = %q, want %q", labels, want)
 	}
