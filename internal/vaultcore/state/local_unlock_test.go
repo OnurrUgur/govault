@@ -41,6 +41,22 @@ func openLocalUnlockFixture(t *testing.T, cfg ServiceConfig) *Service {
 	return svc
 }
 
+func TestFreshLoginRetiresOrphanedSlot(t *testing.T) {
+	ring := keyring.NewMemory()
+	cfg, svc, env := localUnlockFixture(t, ring)
+	slot := enrollmentSlot(svc.snapshot)
+	if err := ring.Set(localUnlockServiceName, slot, []byte("orphan")); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Store = store.NewFileStore(t.TempDir())
+	if err := openLocalUnlockFixture(t, cfg).Login(context.Background(), localUnlockLogin(env)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ring.Get(localUnlockServiceName, slot); !errors.Is(err, keyring.ErrNotFound) {
+		t.Fatalf("orphan slot after fresh login: %v", err)
+	}
+}
+
 func TestLocalUnlockLifecycle(t *testing.T) {
 	ctx := context.Background()
 	ring := keyring.NewMemory()

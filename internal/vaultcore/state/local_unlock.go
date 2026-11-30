@@ -140,6 +140,8 @@ func (s *Service) retainLocalUnlock(snap *store.Snapshot, gen uint64) error {
 		if prev != nil {
 			return s.retireAccountEnrollment(prev)
 		}
+		// A cache reset can leave the authenticated account’s keyring slot behind.
+		return s.retireAccountEnrollment(snap)
 	}
 	snap.LocalUnlock = nil
 	if old != nil {
