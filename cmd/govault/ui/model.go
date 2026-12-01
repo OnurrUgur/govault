@@ -978,8 +978,9 @@ func (m *AppModel) RefreshBiometricAvailability() {
 // for the saved biometric key.
 func (m *AppModel) RefreshBiometricProtection() {
 	check := m.Hooks.BiometricHardwareBound
-	accountID := m.Prefs.Get().AccountID
-	if check == nil || accountID == "" || !m.Prefs.Get().BiometricEnabled {
+	prefs := core.Untracked(m.Scope, m.Prefs.Get)
+	accountID := prefs.AccountID
+	if check == nil || accountID == "" || !prefs.BiometricEnabled {
 		m.BiometricHardware.Set(false)
 		return
 	}

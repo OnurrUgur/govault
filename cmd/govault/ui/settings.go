@@ -31,9 +31,9 @@ func addAccountRow(cx *core.Scope, m *AppModel) core.Node {
 func SettingsView(cx *core.Scope, m *AppModel) core.Node {
 	m.RefreshBiometricAvailability()
 	m.RefreshBiometricProtection()
-	showBio := runtime.GOOS == "windows" || runtime.GOOS == "darwin" || m.CanUseBiometric()
 	canBio := core.NewMemo(cx, m.CanUseBiometric)
 	bioOn := core.NewMemo(cx, func() bool { return m.Prefs.Get().BiometricEnabled })
+	persistentHello := core.NewMemo(cx, func() bool { return m.Prefs.Get().PersistentHello })
 	showTray := core.NewMemo(cx, func() bool { return m.Prefs.Get().ShowTrayIcon })
 
 	return core.Scroll{
@@ -100,8 +100,11 @@ func SettingsView(cx *core.Scope, m *AppModel) core.Node {
 					)),
 					section(locales.Security(cx), core.Dynamic(func(cx *core.Scope) core.Node {
 						var rows []core.Node
-						if showBio {
-							rows = append(rows, biometricRows(cx, m, canBio.Get(), bioOn.Get())...)
+						available := canBio.Get()
+						if runtime.GOOS == "windows" || runtime.GOOS == "darwin" || available {
+							enabled := bioOn.Get()
+							persistent := runtime.GOOS == "windows" && enabled && persistentHello.Get()
+							rows = append(rows, biometricRows(cx, m, available, enabled, persistent)...)
 						}
 						if m.localUnlock != nil {
 							rows = append(rows, localUnlockSettingsRow(cx, m))
@@ -150,7 +153,7 @@ func SettingsView(cx *core.Scope, m *AppModel) core.Node {
 					})),
 					core.Show{
 						When: func() bool { return m.Hooks.SSHAgent != nil },
-						Then: func(cx *core.Scope) core.Node { return sshAgentSection(m) },
+						Then: func(cx *core.Scope) core.Node { return sshAgentSection(cx, m) },
 					},
 					core.Show{
 						When: func() bool { return m.Hooks.CommandLineTool != nil },
@@ -324,8 +327,9 @@ func SettingsView(cx *core.Scope, m *AppModel) core.Node {
 	}
 }
 
-func sshAgentSection(m *AppModel) core.Node {
-	return section(locales.SshAgent(m.Scope), core.Dynamic(func(cx *core.Scope) core.Node {
+func sshAgentSection(cx *core.Scope, m *AppModel) core.Node {
+	sshOn := core.NewMemo(cx, func() bool { return m.Prefs.Get().SSHAgentEnabled })
+	return section(locales.SshAgent(cx), core.Dynamic(func(cx *core.Scope) core.Node {
 		rows := []core.Node{settingsRow(
 			locales.EnableSSHAgent(cx),
 			locales.EnableSSHAgentDetail(cx),
@@ -336,7 +340,7 @@ func sshAgentSection(m *AppModel) core.Node {
 				OnChange: m.SetSSHAgentEnabled,
 			},
 		)}
-		if !m.Prefs.Get().SSHAgentEnabled {
+		if !sshOn.Get() {
 			return card(rows...)
 		}
 		rows = append(rows, settingsRow(
@@ -445,7 +449,7 @@ func appearanceRow(cx *core.Scope, m *AppModel) core.Node {
 	)
 }
 
-func biometricRows(cx *core.Scope, m *AppModel, available, enabled bool) []core.Node {
+func biometricRows(cx *core.Scope, m *AppModel, available, enabled, persistentHello bool) []core.Node {
 	label := locales.UnlockWith(cx, m.BiometricLabel())
 	if !available {
 		unavailable := locales.WindowsHelloUnavailable(cx)
@@ -472,7 +476,7 @@ func biometricRows(cx *core.Scope, m *AppModel, available, enabled bool) []core.
 	detail := locales.BiometricDetail(cx)
 	if runtime.GOOS == "windows" {
 		detail = locales.WindowsHelloDetail(cx)
-		if enabled && m.Prefs.Get().PersistentHello {
+		if enabled && persistentHello {
 			detail = locales.WindowsHelloPersistent(cx)
 		}
 	}

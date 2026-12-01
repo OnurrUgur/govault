@@ -70,18 +70,21 @@ func UnlockedShellView(cx *core.Scope, m *AppModel) core.Node {
 						},
 					},
 					core.Dynamic(func(cx *core.Scope) core.Node {
-						switch m.Route.Get() {
-						case RouteGenerator:
-							return GeneratorView(cx, m)
-						case RouteSettings:
-							return SettingsView(cx, m)
-						case RouteHealth:
-							return HealthView(cx, m)
-						case RouteImport:
-							return ImportView(cx, m)
-						default:
-							return vaultSplitPanes(cx, m, shellW)
-						}
+						route := m.Route.Get()
+						return core.Func(func(cx *core.Scope) core.Node {
+							switch route {
+							case RouteGenerator:
+								return GeneratorView(cx, m)
+							case RouteSettings:
+								return SettingsView(cx, m)
+							case RouteHealth:
+								return HealthView(cx, m)
+							case RouteImport:
+								return ImportView(cx, m)
+							default:
+								return vaultSplitPanes(cx, m, shellW)
+							}
+						})
 					}),
 				},
 			},
