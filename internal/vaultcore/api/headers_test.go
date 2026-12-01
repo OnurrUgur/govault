@@ -54,8 +54,11 @@ func TestEveryAPIRequestCarriesClientHeaders(t *testing.T) {
 			t.Fatalf("%d requests reached the server, want 10", len(seen))
 		}
 		for _, r := range seen {
-			req, h := r.name, r.header
-			if h.Get("Bitwarden-Client-Version") != ClientVersion || h.Get("Bitwarden-Client-Name") != c.want || h.Get("Device-Type") != "24" {
+			req, h, want := r.name, r.header, c.want
+			if req == "POST /identity/accounts/prelogin" {
+				want = "web"
+			}
+			if h.Get("Bitwarden-Client-Version") != ClientVersion || h.Get("Bitwarden-Client-Name") != want || h.Get("Device-Type") != "24" {
 				t.Errorf("%s: client headers = %q %q %q", req, h.Get("Bitwarden-Client-Name"), h.Get("Bitwarden-Client-Version"), h.Get("Device-Type"))
 			}
 		}

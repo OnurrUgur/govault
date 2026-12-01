@@ -152,7 +152,8 @@ func (c *Client) Prelogin(ctx context.Context, email string) (crypto.KDFConfig, 
 		return cfg, err
 	}
 
-	raw, err := c.do(ctx, http.MethodPost, "/identity/accounts/prelogin", "application/json", "", nil, body)
+	// Bitwarden cloud answers a "desktop" prelogin with default KDF settings, not the account's.
+	raw, err := c.do(ctx, http.MethodPost, "/identity/accounts/prelogin", "application/json", "", map[string]string{"Bitwarden-Client-Name": "web"}, body)
 	if err != nil {
 		return cfg, err
 	}
