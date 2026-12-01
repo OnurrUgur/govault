@@ -152,8 +152,9 @@ func (c *Client) Prelogin(ctx context.Context, email string) (crypto.KDFConfig, 
 		return cfg, err
 	}
 
-	// Bitwarden cloud answers a "desktop" prelogin with default KDF settings, not the account's.
-	raw, err := c.do(ctx, http.MethodPost, "/identity/accounts/prelogin", "application/json", "", map[string]string{"Bitwarden-Client-Name": "web"}, body)
+	// Without an Electron User-Agent, Bitwarden Cloud returns a fallback KDF for desktop.
+	// Use cli only for prelogin to get the account KDF without changing token requests.
+	raw, err := c.do(ctx, http.MethodPost, "/identity/accounts/prelogin", "application/json", "", map[string]string{"Bitwarden-Client-Name": "cli"}, body)
 	if err != nil {
 		return cfg, err
 	}
